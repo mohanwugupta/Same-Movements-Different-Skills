@@ -1,35 +1,30 @@
 {
   "schema_version": 1,
   "archive": {
-    "name": "reviewer-inputs-v1.tar.gz",
-    "sha256": "307b6c178a12f08ff59d76e7280fdbe856a720c233a776994bd872327ea4c039",
-    "bytes": 301758868,
-    "url": null,
-    "public_access": "not available through a configured public URL",
-    "path_mapping": {
-      "results/archived/": "data/simulations/"
-    }
+    "name": "pseudonymized-inputs-v1.tar.gz",
+    "sha256": "9aa6122a8b13be6b164590406f92832330ddb258f9193097aa1980af0d0efb2c",
+    "bytes": 300748165,
+    "url": "https://github.com/mohanwugupta/Same-Movements-Different-Skills/releases/download/data-v1/pseudonymized-inputs-v1.tar.gz",
+    "public_access": "Public versioned data download; IDs replaced, private key excluded."
   },
   "datasets": [
     {
-      "id": "human-and-timelines-v2",
+      "id": "human-and-timelines-v2-pseudonymized-v1",
       "patterns": [
         "data/human/**/*.csv",
         "data/srn/**/*.csv"
       ],
       "files": 240,
-      "tree_sha256": "8090d6e1b20fda5fd3a1986f4d7d42f9708fc48afe1552bed493338f290563a8",
-      "sharing_status": "access-controlled input bundle; excluded from public code exports"
+      "tree_sha256": "f9aafca700ef5cbf9d0607a54fde576f49bedc7b8c9dba31946b59529d20ebec"
     },
     {
-      "id": "srn-archived-training-v1",
+      "id": "srn-archived-training-v1-pseudonymized-v1",
       "patterns": [
         "data/simulations/srn/**/*.csv",
         "data/simulations/parameter_sweeps/*.csv"
       ],
       "files": 91,
-      "tree_sha256": "3f4d3ec861a54591759faf8079884c32f433791d536c62631bf8781bbe1859b9",
-      "sharing_status": "access-controlled input bundle; excluded from public code exports"
+      "tree_sha256": "985e4ec5790ec7792f36af2a7b940fed072a5d27bd4840edfcbc553c4f82221b"
     }
   ]
 }

@@ -12,7 +12,7 @@ make test BUILD=build/check
 
 Reference paths and tolerances are in [release_manifest.json](../config/release_manifest.json). Most tables use absolute tolerance 1e-12 and relative tolerance 1e-10; human point-fit tables use 1e-6 and 1e-8. Schemas, row counts, missingness and nonnumeric cells must also agree. A copied reference table without a computation receipt cannot pass as a fitted result.
 
-The automated suite contains 41 tests covering chronological block selection, phase exclusions, Maze label offsets, within-window transition boundaries, R adapter behavior, strict table comparisons, input/archive safety and installation paths, fresh-training input paths, current command routing, public-export contents, and repeatable training through the original network code.
+The automated suite contains 47 tests covering chronological block selection, phase exclusions, Maze label offsets, within-window transition boundaries, R adapter behavior, strict table comparisons, input/archive safety and installation paths, fresh-training input paths, current command routing, public-export contents, and repeatable training through the original network code.
 
 The R-only workflow has passed 64/64 reference-table comparisons in an authorized-data clone using the pinned execution environment. Measured uncached runtime was approximately 14 minutes. Independent fresh dependency installation could not be completed with restricted package-index/CRAN access; full network retraining was not repeated in that validation. Two original network-training runs are exercised by the smoke test.
 
@@ -22,7 +22,7 @@ For a local clone integration run using an accessible input bundle:
 
 ```sh
 python -m repro.reviewer_validation --build build/clone-check \
-  --archive /absolute/path/to/reviewer-inputs-v1.tar.gz
+  --archive /absolute/path/to/pseudonymized-inputs-v1.tar.gz
 ```
 
 This tests code/input portability using installed pinned libraries; it does not install a fresh software environment or publish data.

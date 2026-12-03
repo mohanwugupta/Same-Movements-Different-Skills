@@ -33,3 +33,7 @@ data/simulations/*
 
 # Duplicate stimulus source archive
 experiments/**/Archive.zip
+
+# Private participant identifier keys
+.private/
+*participant-id-map*.json

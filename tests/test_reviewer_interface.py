@@ -85,6 +85,7 @@ class ReviewerInterfaceTests(unittest.TestCase):
             self.assertFalse((p/'repro/cli.py').exists())
             self.assertFalse((p/'analysis/legacy').exists())
             self.assertFalse((p/'provenance').exists())
+            self.assertFalse((p/'.private').exists())
             self.assertFalse(list(p.rglob('*PROVENANCE_AUDIT*')))
             self.assertFalse(json.loads((p/'PUBLIC_CANDIDATE.json').read_text())['published'])
 

@@ -4,10 +4,10 @@
 
 Run commands from the repository root with Python 3.11.8 and R 4.4.1. Install the dependencies using the root README, then run `make setup`. This checks package versions and writes `BUILD/setup.json` and `BUILD/R-session.txt`. CPU execution is supported; budget several GB of RAM and disk space. R package compilation may require C/C++/Fortran build tools and package-specific system libraries.
 
-`make data` verifies installed inputs against [data_archives.json](../config/data_archives.json). No public download URL is configured. To install an available local bundle, use:
+`make data` verifies installed inputs against [data_archives.json](../config/data_archives.json). Missing inputs are downloaded from the versioned release specified in the manifest. To install a local copy instead, use:
 
 ```sh
-make data ARCHIVE=/absolute/path/to/reviewer-inputs-v1.tar.gz
+make data ARCHIVE=/absolute/path/to/pseudonymized-inputs-v1.tar.gz
 ```
 
 The command verifies the archive SHA-256 and refuses to overwrite differing input files. See [data availability](DATA_AVAILABILITY.md) and the [dictionary](DATA_DICTIONARY.md).

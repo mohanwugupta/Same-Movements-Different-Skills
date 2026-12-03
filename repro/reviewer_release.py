@@ -19,7 +19,7 @@ def candidate(build):
  for name in ['README.md','Makefile','LICENSE','CITATION.cff','.python-version','.gitignore']:
   shutil.copy2(ROOT/name,dest/name)
  (dest/'data/simulations').mkdir(parents=True,exist_ok=True)
- (dest/'data/README.md').write_text('Public inputs are described by config/data_archives.json. No private participant data are included. Run make data to verify installed inputs or provide an authorized archive. No public download URL is configured.\n')
+ (dest/'data/README.md').write_text('Public inputs are described by config/data_archives.json. No private participant data are included. Run make data to download and verify the versioned input archive, or to check installed inputs.\n')
  shutil.copy2(ROOT/'data/simulations/README.md',dest/'data/simulations/README.md')
  # No scientific source edits. Fail visibly if a file contains a known recruitment ID.
  candidates=[]

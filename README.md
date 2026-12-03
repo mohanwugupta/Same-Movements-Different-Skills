@@ -6,7 +6,7 @@ The human analyses and statistical models run in R. The network simulations and 
 
 ## Getting started
 
-You’ll need **Python 3.11.8**, **R 4.4.1**, and the study’s input data. There is currently no public data download. If you have the input bundle, follow the [data instructions](docs/DATA_AVAILABILITY.md) to install it.
+You’ll need **Python 3.11.8** and **R 4.4.1**. The study data are available as a versioned download; `make data` downloads the files and checks their integrity. See the [data instructions](docs/DATA_AVAILABILITY.md) for details.
 
 Open a terminal in the repository’s main folder, then install the required packages:
 
@@ -23,7 +23,7 @@ make setup
 
 ## Running the analyses
 
-Once the data are in place, run:
+Run the following commands to download the data and reproduce the analyses:
 
 ```sh
 make data
