@@ -1,0 +1,4 @@
+"Group","Parameter","Eta2_generalized","CI","CI_low","CI_high"
+"participant_id","startOrder",0.0131343010712496,0.95,0,1
+"participant_id:context","context",0.0687660262057421,0.95,0,1
+"participant_id:context","startOrder:context",0.00925549880879073,0.95,0,1

@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "Please cite the corresponding manuscript and the exact repository revision used."
+type: software
+title: "Same Movements, Different Skills: How Context Shapes Learning in Humans and Neural Networks"
+authors:
+  - family-names: Gupta
+    given-names: Mohan W.
+    orcid: "https://orcid.org/0000-0001-8632-592X"
+  - family-names: Taylor
+    given-names: Jordan A.
+    orcid: "https://orcid.org/0000-0001-9300-1229"
+repository-code: "https://github.com/mohanwugupta/Same-Movements-Different-Skills"
+abstract: "Code, task materials and reproduction tooling for context-dependent motor sequence learning in humans and simple recurrent networks. Manuscript submitted for publication."
+license: MIT

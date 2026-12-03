@@ -1,0 +1,958 @@
+---
+title: "mazeRT Seq Learn Rate Analysis"
+output: html_document
+date: "2022-08-14"
+---
+
+```{r setup, include=FALSE}
+library(jsonlite)
+library(tidyverse)
+library(lubridate)
+library(xtable)
+library(htmlTable)
+library(papaja)
+library(zoo)
+library(effectsize)
+library(ggpubr)
+require(RCurl)
+library(parallel)
+library(nlstools)
+library(minpack.lm)
+library(BayesFactor)
+library(gridExtra)
+
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+
+# Windows
+# numbersRT <- read_csv("data/human/controls/prolific/cleaned/numbers_clean.csv")
+# lettersRT <- read_csv("data/human/controls/prolific/cleaned/letters_clean.csv")
+
+# MAC
+numbersRT <- read_csv("data/human/controls/prolific/cleaned/numbers_clean.csv")
+
+lettersRT <- read_csv("data/human/controls/prolific/cleaned/letters_clean.csv")
+
+
+```
+
+```{r All Maze Training Graphs, echo=FALSE}
+# ============================RT Plotting=======================================
+# All mazes together
+# plot all of the maze groups together
+
+cols <- c("red", "blue", "purple", "orange", "green", "lightblue", "black")
+
+# Maze-Maze
+numbersRTPre <- numbersRT  %>%
+  filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  #filter(sequenceNumber  > 0) %>% 
+  group_by(new_trialNumber, sequenceNumber) %>%
+  #drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  mutate(group = as.factor("Numbers")) %>%
+  #filter(prePost == "pre") %>%
+  ungroup() %>%
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) %>% 
+  filter(new_trialNumber <=15)
+
+# all dot graph
+
+preGraphNumbers <- rbind(numbersRTPre)
+
+preGraphNumbers$group <- factor(preGraphNumbers$group, 
+                             levels = c("Numbers"))
+# order the levels
+
+preGraphDotNumbers <- preGraphNumbers %>% 
+  ggplot( aes(y = meanRT, x = grouping, fill = as.factor(new_trialNumber), color = group)) +
+  geom_point(alpha = 7/10) +
+  geom_line() +
+  geom_errorbar(aes(ymin = meanRT-se, ymax = meanRT + se), alpha = .5, color="grey") +
+  xlab("Trial") +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +  
+  theme_minimal() + 
+  theme(legend.title = element_blank(),
+        axis.text.x = element_blank(),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(2, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34))  +
+    geom_vline(xintercept = 130.5, color = "black", linetype = "dotted", size = 0.8) +
+  guides(fill = "none") +
+    scale_color_manual(values =cols) +
+    coord_cartesian(ylim = c(1000, 5000)) # 2000, 15000
+preGraphDotNumbers
+```
+
+```{r All Maze Post Rest Gain Graphs, echo=FALSE}
+## pre post -filter
+preGraphNumbers <- rbind(mazeRTPre, mazeBothRTPre, mazeBothSameRTPre, mazeBothDiifLRTPre, mazeBothDiifRRTPre)
+
+graphMazePrePost <- preGraphNumbers %>% 
+  filter(new_trialNumber >= 12) %>% 
+  mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+  group_by(prePost, group) %>% 
+  summarise(meanRT = mean(meanRT))
+
+# maze only
+mazeRTPrePost <- mazeRT %>% 
+  filter(correct == 1) %>%
+  filter(sequenceNumber != 0) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+ # drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  ungroup() %>%
+  #mutate(new_trialNumber = as.factor(new_trialNumber)) %>%
+  mutate(grouping = 1:n()) %>%
+  filter(new_trialNumber > 11) %>% 
+  mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+  group_by(prePost, ID) %>%
+  summarize(Mean = mean(meanRT)) %>%
+  group_by(ID) %>%
+  summarize(diff = Mean[prePost == "Pre"] - Mean[prePost == "Post"]) %>%
+  mutate(count = n(), sd = sd(diff), se = sd / count) %>%
+  mutate(group = "Maze-NBack")
+
+#maze both diff
+mazeBothRTPrePost <- bothMazeRT %>% 
+  filter(correct == 1) %>%
+  filter(sequenceNumber != 0) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+ # drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  ungroup() %>%
+  #mutate(new_trialNumber = as.factor(new_trialNumber)) %>%
+  mutate(grouping = 1:n()) %>%
+  filter(new_trialNumber > 11) %>% 
+  mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+  group_by(prePost, ID) %>%
+  summarize(Mean = mean(meanRT)) %>%
+  group_by(ID) %>%
+  summarize(diff = Mean[prePost == "Pre"] - Mean[prePost == "Post"]) %>%
+  mutate(count = n(), sd = sd(diff), se = sd / count) %>%
+  mutate(group = "Maze-Melody-Diff-Hands")
+
+#maze motor same
+mazeBothSameRTPrePost <- BothSameMazeRT %>% 
+  filter(correct == 1) %>%
+  filter(sequenceNumber != 0) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+ # drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  ungroup() %>%
+  #mutate(new_trialNumber = as.factor(new_trialNumber)) %>%
+  mutate(grouping = 1:n()) %>%
+  filter(new_trialNumber > 11) %>% 
+  mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+  group_by(prePost, ID) %>%
+  summarize(Mean = mean(meanRT)) %>%
+  group_by(ID) %>%
+  summarize(diff = Mean[prePost == "Pre"] - Mean[prePost == "Post"]) %>%
+  mutate(count = n(), sd = sd(diff), se = sd / count) %>%
+  mutate(group = "Maze-Melody-Same-Hands")
+
+mazeBothDiffRRTPrePost <- BothDiffmazeRRT %>% 
+  filter(correct == 1) %>%
+  filter(sequenceNumber != 0) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+ # drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  ungroup() %>%
+  #mutate(new_trialNumber = as.factor(new_trialNumber)) %>%
+  mutate(grouping = 1:n()) %>%
+  filter(new_trialNumber > 11) %>% 
+  mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+  group_by(prePost, ID) %>%
+  summarize(Mean = mean(meanRT)) %>%
+  group_by(ID) %>%
+  summarize(diff = Mean[prePost == "Pre"] - Mean[prePost == "Post"]) %>%
+  mutate(count = n(), sd = sd(diff), se = sd / count) %>%
+  mutate(group = "Maze Motor Diff Right")
+
+mazeBothDiffLRTPrePost <- BothDiffmazeLRT %>% 
+  filter(correct == 1) %>%
+  filter(sequenceNumber != 0) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+ # drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  ungroup() %>%
+  #mutate(new_trialNumber = as.factor(new_trialNumber)) %>%
+  mutate(grouping = 1:n()) %>%
+  filter(new_trialNumber > 11) %>% 
+  mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+  group_by(prePost, ID) %>%
+  summarize(Mean = mean(meanRT)) %>%
+  group_by(ID) %>%
+  summarize(diff = Mean[prePost == "Pre"] - Mean[prePost == "Post"]) %>%
+  mutate(count = n(), sd = sd(diff), se = sd / count) %>%
+  mutate(group = "Maze Motor Diff Left")
+
+# maze maze
+numbersNumbersDiffRRTPrePost <- numbersRT %>% 
+  filter(correct == 1) %>%
+  filter(sequenceNumber != 0) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+ # drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  ungroup() %>%
+  #mutate(new_trialNumber = as.factor(new_trialNumber)) %>%
+  mutate(grouping = 1:n()) %>%
+  filter(new_trialNumber > 11) %>% 
+  filter(new_trialNumber <=15) %>% 
+  mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+  group_by(prePost, ID) %>%
+  summarize(Mean = mean(meanRT)) %>%
+  group_by(ID) %>%
+  summarize(diff = Mean[prePost == "Pre"] - Mean[prePost == "Post"]) %>%
+  mutate(count = n(), sd = sd(diff), se = sd / count) %>%
+  mutate(group = "Maze Maze Right") 
+
+numbersNumbersDiffLRTPrePost <- numbersMelodyRT %>% 
+  filter(correct == 1) %>%
+  filter(sequenceNumber != 0) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+ # drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  ungroup() %>%
+  #mutate(new_trialNumber = as.factor(new_trialNumber)) %>%
+  mutate(grouping = 1:n()) %>%
+  filter(new_trialNumber > 11) %>% 
+  filter(new_trialNumber <=15) %>% 
+  mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+  group_by(prePost, ID) %>%
+  summarize(Mean = mean(meanRT)) %>%
+  group_by(ID) %>%
+  summarize(diff = Mean[prePost == "Pre"] - Mean[prePost == "Post"]) %>%
+  mutate(count = n(), sd = sd(diff), se = sd / count) %>%
+  mutate(group = "Maze Maze Left")
+
+# combine hands
+numbersNumbersDiffRTPrePost <- rbind(numbersNumbersDiffLRTPrePost, numbersNumbersDiffRRTPrePost) %>% 
+  mutate(group = "Maze-Maze-Same-Hands")
+
+mazeBothDiffRTPrePost <- rbind(mazeBothDiffLRTPrePost, mazeBothDiffRRTPrePost) %>% 
+   group_by(ID) %>% 
+  summarize(diff = mean(diff), 
+            sd = mean(sd), 
+            se = mean(se),
+            count = mean(count)) %>% 
+  mutate(group = "Maze-Maze-Diff-Hands")
+
+# remove max for mazeRTPrePost
+mazeRTPrePost <- mazeRTPrePost %>% 
+  filter(diff != max(diff, na.rm = TRUE))
+
+# postDiffGraphBar <- rbind(mazeBothRTPrePost, mazeRTPrePost, mazeBothSameRTPrePost, mazeBothDiffLRTPrePost, mazeBothDiffRRTPrePost, numbersNumbersDiffLRTPrePost, numbersNumbersDiffRRTPrePost)
+
+postDiffGraphBar <- rbind(mazeRTPrePost, mazeBothRTPrePost, mazeBothSameRTPrePost, mazeBothDiffRTPrePost, numbersNumbersDiffRTPrePost)
+
+# filter out anything over 5000 - quick fix
+postDiffGraphBar <- postDiffGraphBar %>% 
+  filter(diff < 5000) %>% 
+  filter(diff > -5000)
+
+postDiffGraphBar$group <- factor(postDiffGraphBar$group, 
+                             levels = c("Maze-NBack",
+                                        "Maze-Melody-Diff-Hands",
+                                        "Maze-Melody-Same-Hands",
+                                        "Maze-Maze-Diff-Hands",
+                                        "Maze-Maze-Same-Hands"))
+
+# bar plot showing the overall post-rest diff between two groups
+postGraphBar1b <- postDiffGraphBar %>% 
+  ggplot(aes(y = diff, x = group, fill = group)) +
+ geom_bar(position = position_dodge(width = 2), 
+             stat = "summary", fun = "mean",
+             width = .8,
+             color = "black",
+             alpha = .7) +
+  stat_summary(
+    fun.data = mean_cl_normal, 
+    geom = "linerange", 
+    position = position_dodge(width = 1), 
+    width = 1,
+    size = 2
+  ) +
+    geom_jitter(binaxis='y', stackdir='center', 
+                width = 0.25,
+                 dotsize=.8, alpha = .4, show.legend = FALSE,
+                 binwidth = 90
+) +
+  ggtitle("") +  
+  xlab("Group") + 
+  ylab("Central Fatigue Amount (ms)") +
+  # scale_fill_grey(start = 0, end = .9)+
+  # scale_fill_brewer(palette="Blues")+
+  theme_bw() +
+  theme( legend.title = element_blank(),
+                 axis.title.x = element_blank(),
+             axis.text.x  = element_blank(),   # Remove x-axis text
+         text = element_text(size=34), panel.grid.major = element_blank(),
+        panel.border = element_blank(),
+        panel.grid.minor = element_blank(), axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(1, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34)
+        ) +
+  guides(fill=guide_legend(title="Break Time")) +
+  scale_fill_manual(values = cols) +
+  scale_color_manual(values = cols) +
+  coord_cartesian(ylim = c(-800, 3000))
+
+postGraphBar1b
+
+get_legend<-function(a.gplot){
+  tmp <- ggplot_gtable(ggplot_build(a.gplot))
+  leg <- which(sapply(tmp$grobs, function(x) x$name) == "guide-box")
+  legend <- tmp$grobs[[leg]]
+  return(legend)}
+
+p2_legend <- get_legend(postGraphBar1b)
+
+# Figure1 <- grid.arrange(arrangeGrob(preGraphDot1a + theme(legend.position="none"),
+#                          postGraphBar1b + theme(legend.position="none"), ncol=2),
+#              p2_legend,
+#              nrow=1, ncol=2,heights=c(10, 2))
+
+# Figure1 <- ggarrange(preGraphDot1a,postGraphBar1b,
+#           labels = c("A", "B"),
+#           ncol = 2, nrow = 1, legend.grob = p2_legend, common.legend = T, legend="bottom")
+# Figure1
+
+```
+
+ 
+```{r, echo=FALSE}
+# melody all training plotting
+cols2 <- c("red", "blue", "purple")
+
+# melody-melody
+lettersRTPre <- lettersRT  %>%
+  filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  #filter(sequenceNumber  > 0) %>% 
+  group_by(new_trialNumber, sequenceNumber) %>%
+  #drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  mutate(group = as.factor("Letters")) %>%
+  #filter(prePost == "pre") %>%
+  ungroup() %>%
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) %>% 
+  filter(new_trialNumber <=15)
+
+cols <- c("red", "blue", "purple", "orange", "green", "lightblue", "black")
+
+# "Maze-Melody-Same-Hands" == "Maze-Melody-Diff-Hands"
+# messed up the cleaning files somewhere
+preGraphLetters <- rbind(lettersRTPre)
+# all dot graph
+preGraphDotLetters <- preGraphLetters %>% 
+  ggplot( aes(y = meanRT, x = grouping, fill = as.factor(new_trialNumber), color = group)) +
+  geom_point(alpha = 7/10) +
+  geom_line() +
+  geom_errorbar(aes(ymin = meanRT-se, ymax = meanRT + se), alpha = .5, color="grey") +
+  xlab("Trial") +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +  
+  theme_minimal() + 
+  theme(legend.title = element_blank(),
+        axis.text.x = element_blank(),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(2, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34))  +
+    geom_vline(xintercept = 130.5, color = "black", linetype = "dotted", size = 0.8) +
+  guides(fill = "none") +
+   scale_color_manual(values =cols) +
+    coord_cartesian(ylim = c(1000, 7000)) # 3000, 4500
+preGraphDotLetters
+```
+
+```{r, echo = FALSE}
+preGraphLetters$Numbers <- "Letters"
+preGraphNumbers$Numbers <- "Numbers"
+
+allFTT <- rbind(preGraphLetters, preGraphNumbers)
+allFTT <- allFTT %>% 
+  group_by(Numbers, sequenceNumber, new_trialNumber, grouping) %>% 
+  summarize(meanRT = mean(meanRT), sd = mean(sd), se = mean(se))
+
+
+preGraphDotAll <- allFTT %>% 
+  ggplot( aes(y = meanRT, x = grouping, fill = as.factor(new_trialNumber), color = Numbers)) +
+  geom_point(alpha = 7/10) +
+  geom_line() +
+  geom_errorbar(aes(ymin = meanRT-se, ymax = meanRT + se), alpha = .5, color="grey") +
+  xlab("Trial") +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +  
+  theme_minimal() + 
+  theme(legend.title = element_blank(),
+        axis.text.x = element_blank(),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(2, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34))  +
+    geom_vline(xintercept = 130.5, color = "black", linetype = "dotted", size = 0.8) +
+  guides(fill = "none") +
+   scale_color_manual(values =cols) +
+    coord_cartesian(ylim = c(2000, 6000)) # 3000, 4500
+preGraphDotAll
+```
+
+
+```{r All melody Post Rest Gain Graphs, echo=FALSE}
+## pre post -filter
+# preGraphLetters <- rbind(melodyRTPre, melodyBothRTPre, melodyBothSameRTPre, melodyBothDiifLRTPre, melodyBothDiifRRTPre)
+# 
+# graphMelodyPrePost <- preGraphLetters %>% 
+#   filter(new_trialNumber >= 12) %>% 
+#   mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+#   group_by(prePost, group) %>% 
+#   summarise(meanRT = mean(meanRT))
+
+# melody only
+melodyRTPrePost <- melodyRT %>% 
+  filter(correct == 1) %>%
+  filter(sequenceNumber != 0) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+ # drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  ungroup() %>%
+  #mutate(new_trialNumber = as.factor(new_trialNumber)) %>%
+  mutate(grouping = 1:n()) %>%
+  filter(new_trialNumber > 11) %>% 
+  filter(new_trialNumber <=15) %>% 
+  mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+  group_by(prePost, ID) %>%
+  summarize(Mean = mean(meanRT)) %>%
+  group_by(ID) %>%
+  summarize(diff = Mean[prePost == "Pre"] - Mean[prePost == "Post"]) %>%
+  mutate(count = n(), sd = sd(diff), se = sd / count) %>%
+  mutate(group = "Melody-NBack")
+
+#melody both diff
+melodyBothRTPrePost <- bothMelodyRT %>% 
+  filter(correct == 1) %>%
+  filter(sequenceNumber != 0) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+ # drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  ungroup() %>%
+  #mutate(new_trialNumber = as.factor(new_trialNumber)) %>%
+  mutate(grouping = 1:n()) %>%
+  filter(new_trialNumber > 11) %>%
+  filter(new_trialNumber <=15) %>% 
+  mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+  group_by(prePost, ID) %>%
+  summarize(Mean = mean(meanRT)) %>%
+  group_by(ID) %>%
+  summarize(diff = Mean[prePost == "Pre"] - Mean[prePost == "Post"]) %>%
+  mutate(count = n(), sd = sd(diff), se = sd / count) %>%
+  mutate(group = "Maze-Melody-Diff-Hands")
+
+#melody motor same
+melodyBothSameRTPrePost <- bothSameMelodyRT %>% 
+  filter(correct == 1) %>%
+  filter(sequenceNumber != 0) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+ # drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  ungroup() %>%
+  #mutate(new_trialNumber = as.factor(new_trialNumber)) %>%
+  mutate(grouping = 1:n()) %>%
+  filter(new_trialNumber > 11) %>% 
+  filter(new_trialNumber <=15) %>% 
+  mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+  group_by(prePost, ID) %>%
+  summarize(Mean = mean(meanRT)) %>%
+  group_by(ID) %>%
+  summarize(diff = Mean[prePost == "Pre"] - Mean[prePost == "Post"]) %>%
+  mutate(count = n(), sd = sd(diff), se = sd / count) %>%
+  mutate(group = "Maze-Melody-Same-Hands")
+
+# Melody Melody
+lettersRTPrePost <-lettersRT %>% 
+  filter(correct == 1) %>%
+  filter(sequenceNumber != 0) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+ # drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  ungroup() %>%
+  #mutate(new_trialNumber = as.factor(new_trialNumber)) %>%
+  mutate(grouping = 1:n()) %>%
+  filter(new_trialNumber > 11) %>% 
+  filter(new_trialNumber <=15) %>% 
+  mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+  group_by(prePost, ID) %>%
+  summarize(Mean = mean(meanRT)) %>%
+  group_by(ID) %>%
+  summarize(diff = Mean[prePost == "Pre"] - Mean[prePost == "Post"]) %>%
+  mutate(count = n(), sd = sd(diff), se = sd / count) %>%
+  mutate(group = "Melody Melody R")
+
+#melody melody 
+lettersMelodyRTPrePost <-lettersMelodyRT %>% 
+  filter(correct == 1) %>%
+  filter(sequenceNumber != 0) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+ # drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  ungroup() %>%
+  #mutate(new_trialNumber = as.factor(new_trialNumber)) %>%
+  mutate(grouping = 1:n()) %>%
+  filter(new_trialNumber > 11) %>% 
+  filter(new_trialNumber <=15) %>% 
+  mutate(prePost = ifelse(new_trialNumber <= 12, "Pre", "Post")) %>% 
+  group_by(prePost, ID) %>%
+  summarize(Mean = mean(meanRT)) %>%
+  group_by(ID) %>%
+  summarize(diff = Mean[prePost == "Pre"] - Mean[prePost == "Post"]) %>%
+  mutate(count = n(), sd = sd(diff), se = sd / count) %>%
+  mutate(group = "Melody Melody L")
+
+
+# remove max for melodyRTPrePost
+melodyRTPrePost <- melodyRTPrePost %>% 
+  filter(diff != max(diff, na.rm = TRUE))
+
+melodyMelodyDiffRTPrePost <- rbind(lettersMelodyRTPrePost, lettersRTPrePost) %>%
+  mutate(group = "Melody-Melody-Same-Hands")
+
+postDiffGraphBar <- rbind(melodyBothRTPrePost, melodyRTPrePost, melodyBothSameRTPrePost, melodyMelodyDiffRTPrePost)
+
+postDiffGraphBar$group <- factor(postDiffGraphBar$group, 
+                             levels = c("Melody-NBack",
+                                        "Maze-Melody-Diff-Hands",
+                                        "Maze-Melody-Same-Hands",
+                                        "Melody-Melody-Same-Hands"))
+
+# bar plot showing the overall post-rest diff between two groups
+postGraphBar1b <- postDiffGraphBar %>%
+  ggplot(aes(y = diff, x = group, fill = group)) +
+ geom_bar(position = position_dodge(width = 2), 
+             stat = "summary", fun = "mean",
+             width = .8,
+             color = "black",
+             alpha = .7) +
+  stat_summary(
+    fun.data = mean_cl_normal, 
+    geom = "linerange", 
+    position = position_dodge(width = 1), 
+    width = 1,
+    size = 2
+  ) +
+    geom_jitter(binaxis='y', stackdir='center', 
+                width = 0.25,
+                 dotsize=.8, alpha = .4, show.legend = FALSE,
+                 binwidth = 90
+) +
+  ggtitle("") +  
+  xlab("Group") + 
+  ylab("Central Fatigue Amount (ms)") +
+  # scale_fill_grey(start = 0, end = .9)+
+  # scale_fill_brewer(palette="Blues")+
+  theme_bw() +
+  theme( legend.title = element_blank(),
+                 axis.title.x = element_blank(),
+                      axis.text.x  = element_blank(),   # Remove x-axis text
+         text = element_text(size=34), panel.grid.major = element_blank(),
+        panel.border = element_blank(),
+        panel.grid.minor = element_blank(), axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(1, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34)
+        ) +
+  guides(fill=guide_legend(title="Break Time")) +
+  scale_fill_manual(values = cols) +
+  scale_color_manual(values = cols) +
+  coord_cartesian(ylim = c(-800, 5000))
+
+postGraphBar1b
+
+get_legend<-function(a.gplot){
+  tmp <- ggplot_gtable(ggplot_build(a.gplot))
+  leg <- which(sapply(tmp$grobs, function(x) x$name) == "guide-box")
+  legend <- tmp$grobs[[leg]]
+  return(legend)}
+
+p2_legend <- get_legend(postGraphBar1b)
+
+# Figure1 <- grid.arrange(arrangeGrob(preGraphDot1a + theme(legend.position="none"),
+#                          postGraphBar1b + theme(legend.position="none"), ncol=2),
+#              p2_legend,
+#              nrow=1, ncol=2,heights=c(10, 2))
+
+Figure2 <- ggarrange(preGraphDot1a,postGraphBar1b,
+          labels = c("A", "B"),
+          ncol = 2, nrow = 1, legend.grob = p2_legend, common.legend = T, legend="bottom")
+Figure2
+
+```
+
+
+```{r, echo=FALSE}
+#exploratory analyses
+S30preAV <- bothMazeRT
+
+# Annoying if statement to get the bins to work
+S30preAV$trial <- ifelse(S30preAV$trial == 0, 1,
+               ifelse(S30preAV$trial == 1, 1,
+               ifelse(S30preAV$trial == 2, 1, 
+               ifelse(S30preAV$trial == 3, 2,
+               ifelse(S30preAV$trial == 4,  2,
+               ifelse(S30preAV$trial == 5,  2,
+               ifelse(S30preAV$trial == 6, 3,
+               ifelse(S30preAV$trial == 7, 3,
+               ifelse(S30preAV$trial == 8, 3,
+               ifelse(S30preAV$trial == 9, 4,
+               ifelse(S30preAV$trial == 10, 4,
+               ifelse(S30preAV$trial == 11, 4,
+               ifelse(S30preAV$trial == 12, 5,
+               ifelse(S30preAV$trial == 13, 5,
+               ifelse(S30preAV$trial == 14, 5,
+               ifelse(S30preAV$trial == 15, 6,
+               ifelse(S30preAV$trial == 16, 6,
+               ifelse(S30preAV$trial == 17, 6,
+               ifelse(S30preAV$trial == 18, 7,
+               ifelse(S30preAV$trial == 19, 7,
+               ifelse(S30preAV$trial == 20, 7,
+               ifelse(S30preAV$trial == 21, 8,
+               ifelse(S30preAV$trial == 22, 8,
+               ifelse(S30preAV$trial == 23, 8,
+               ifelse(S30preAV$trial == 24, 9,
+               ifelse(S30preAV$trial == 25, 9,
+               ifelse(S30preAV$trial == 26, 9
+,0)))))))))))))))))))))))))))
+# pre graphs
+S30preAV <- S30preAV %>% 
+  filter(trial != 1) %>%
+  filter(trial !=29) %>% 
+  filter(correct == 1) %>% 
+  filter(sequence != 1) %>% 
+  filter(RT != 0) %>% 
+  mutate(logRT = log10(RT)) %>% 
+  group_by(trial, sequence, ID) %>% 
+  summarize(logMean = mean(logRT)) %>%
+  mutate(mean = 10^logMean) %>% 
+  mutate(trial = as.factor(trial)) %>%
+  group_by(trial, ID) %>% 
+  drop_na() %>% 
+  mutate(sd = sd(mean), se = sd(mean)/ sqrt(length(unique(bothMazeRT$ID)))) %>% 
+  summarize(meanRT = mean(mean)*9, sd = sd(mean)*9, se = 9*sd(mean) / sqrt(length(unique(bothMazeRT$ID)))) %>% 
+  group_by(trial, ID) %>% 
+  mutate(prePost = if_else(as.numeric(trial) >=30, "post", if_else(as.numeric(trial) >= 43, "end", "pre"))) %>%  mutate(breaks = as.factor("30s")) %>%
+  mutate(trials = as.factor("4")) %>% 
+  mutate(group = as.factor("Spaced")) %>% 
+  filter(prePost == "pre") %>% 
+  mutate(trial = as.numeric(trial) - 1)
+
+
+# Bin RTs in space
+# REACTION TIME
+# # Set bins by 3.33s
+# spaceRT <- spaceRT %>% 
+#   mutate(Bin2 = if_else(totalTime <= 3333, 1, if_else(totalTime <= 6666 & 
+#                                                       totalTime > 3333, 2, 3)))
+
+M10preAV <- mazeRT %>% 
+  filter(trial != 1) %>% 
+  filter(trial != 11) %>% 
+  filter(correct == 1) %>% 
+  filter(sequence != 1) %>% 
+  filter(RT != 0) %>% 
+  mutate(logRT = log10(RT)) %>% 
+  group_by(trial, sequence, ID) %>% 
+  summarize(logMean = mean(logRT)) %>%
+  mutate(mean = 10^logMean) %>% 
+  mutate(trial = as.factor(trial)) %>%
+  group_by(trial, ID) %>% 
+  drop_na() %>% 
+  mutate(sd = sd(mean), se = sd(mean)/ sqrt(length(unique(mazeRT$ID)))) %>% 
+  summarize(meanRT = mean(mean)*9, sd = sd(mean)*9, se = 9*sd(mean) / sqrt(length(unique(bothMazeRT$ID)))) %>% 
+  group_by(trial, ID) %>% 
+  mutate(prePost = if_else(as.numeric(trial) >=11, "post", "pre")) %>% 
+  mutate(trials = as.factor("12")) %>% 
+  mutate(breaks = as.factor("10s")) %>% 
+  mutate(group = as.factor("Massed")) %>% 
+  filter(prePost == "pre") %>% 
+  mutate(trial = as.numeric(trial) - 1)
+
+preAV <- rbind(M10preAV, S30preAV)
+preAV$trial <- as.factor(preAV$trial)
+preAV$ID <- as.factor(preAV$ID)
+
+preAVAOV <- aov(data = preAV, meanRT ~ group * trial + Error(ID/group))
+summary(preAVAOV)
+effectsize::eta_squared(preAVAOV, partial = T, generalized = F)
+
+bf <- anovaBF(data = preAV, meanRT ~ group * trial + ID, whichRandom = c("ID"),
+    progress=T)
+bf
+bf[4] / bf[3]
+
+```
+
+```{r, echo=FALSE}
+# look at error rates over trials
+# plot by average 
+
+bothMazeErrors <- bothMazeRT %>% 
+  filter(new_trialNumber <=15) %>% 
+  group_by(ID, sequenceNumber, new_trialNumber) %>% 
+  summarise(errors = mean(length(correct)-sum(correct))) %>% 
+  group_by(new_trialNumber, sequenceNumber) %>% 
+  summarize(errorAvg = mean(errors), sd = sd(errors), se = sd(errors)/sqrt(n())) %>% 
+  ungroup() %>% 
+  mutate(grouping = 1:n()) %>% 
+  mutate(group = as.factor("Maze-Melody-Diff-Hands")) 
+
+mazeErrors <- mazeRT %>% 
+  filter(new_trialNumber <=15) %>% 
+  group_by(ID, sequenceNumber, new_trialNumber) %>% 
+  summarise(errors = mean(length(correct)-sum(correct))) %>% 
+  group_by(new_trialNumber, sequenceNumber) %>% 
+  summarize(errorAvg = mean(errors), sd = sd(errors), se = sd(errors)/sqrt(n())) %>% 
+  ungroup() %>% 
+  mutate(grouping = 1:n()) %>% 
+  mutate(group = as.factor("Maze-NBack"))
+
+
+bothSameMazeErrors <- BothSameMazeRT %>% 
+  filter(new_trialNumber <=15) %>% 
+  group_by(ID, sequenceNumber, new_trialNumber) %>% 
+  summarise(errors = mean(length(correct)-sum(correct))) %>% 
+  group_by(new_trialNumber, sequenceNumber) %>% 
+  summarize(errorAvg = mean(errors), sd = sd(errors), se = sd(errors)/sqrt(n())) %>% 
+  ungroup() %>% 
+  mutate(grouping = 1:n()) %>% 
+  mutate(group = as.factor("Maze-Melody-Same-Hands"))
+
+bothDiffRMazeErrors <- BothDiffmazeRRT %>% 
+  filter(new_trialNumber <=15) %>% 
+  group_by(ID, sequenceNumber, new_trialNumber) %>% 
+  summarise(errors = mean(length(correct)-sum(correct))) %>% 
+  group_by(new_trialNumber, sequenceNumber) %>% 
+  summarize(errorAvg = mean(errors), sd = sd(errors), se = sd(errors)/sqrt(n())) %>% 
+  ungroup() %>% 
+  mutate(grouping = 1:n()) %>% 
+  mutate(group = as.factor("Maze Motor Diff Right")) 
+
+bothDiffLMazeErrors <- BothDiffmazeLRT %>% 
+  filter(new_trialNumber <=15) %>% 
+  group_by(ID, sequenceNumber, new_trialNumber) %>% 
+  summarise(errors = mean(length(correct)-sum(correct))) %>% 
+  group_by(new_trialNumber, sequenceNumber) %>% 
+  summarize(errorAvg = mean(errors), sd = sd(errors), se = sd(errors)/sqrt(n())) %>% 
+  ungroup() %>% 
+  mutate(grouping = 1:n()) %>% 
+  mutate(group = as.factor("Maze Motor Diff Left")) 
+
+preMazeErrors <- rbind(bothMazeErrors, mazeErrors, bothSameMazeErrors, bothDiffLMazeErrors, bothDiffRMazeErrors)
+preGraphNumbersErrors <- preMazeErrors %>% 
+  ggplot( aes(y = errorAvg/8, x = grouping, fill = as.factor(new_trialNumber), color = group)) +
+  geom_point(alpha = 7/10) +
+  geom_line() +
+  geom_errorbar(aes(ymin = (errorAvg-se)/8, ymax = (errorAvg + se/8)), alpha = .5, color="grey") +
+  xlab("Trial") +
+  ylab("Number of Error Keypresses / Sequence") +
+  ggtitle("") +  
+  theme_minimal() + 
+  theme(legend.title = element_blank(),
+        axis.text.x = element_blank(),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(2, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34))  +
+    geom_vline(xintercept = 130.5, color = "black", linetype = "dotted", size = 0.8) +
+  guides(fill = "none") +
+    scale_color_manual(values =cols) +
+    coord_cartesian(ylim = c(0, 2))
+preGraphNumbersErrors
+
+```
+
+
+```{r echo=FALSE}
+
+# ANOVA to see differences after the retention interval (i.e. are the RTs better for one group than another)
+# averaging over all trials
+brM10PostANOVA <- mazeRT %>% 
+  filter(trial > 11) %>% 
+  filter(correct == 1) %>% 
+  filter(sequence != 1) %>% 
+  mutate(logRT = log10(RT)) %>% 
+  group_by(ID, trial, sequence) %>% 
+  summarize(logMean = mean(logRT)) %>%
+  mutate(mean = 10^logMean) %>% 
+  group_by(trial, ID) %>% 
+  mutate(trial = as.factor(trial)) %>%
+  filter(trial !=  1) %>% 
+  group_by(ID) %>% 
+  summarize(meanRT = mean(mean)) %>% 
+  mutate(trials = as.factor("14seq"), breaks = as.factor("10s"), group = as.factor("Massed"))
+
+bothMazeRTPostANOVA <- bothMazeRT %>% 
+  filter(correct == 1) %>% 
+  filter(trial > 28) %>%
+  filter(sequence != 1) %>% 
+  mutate(logRT = log10(RT)) %>% 
+  group_by(ID, trial, sequence) %>% 
+  summarize(logMean = mean(logRT)) %>%
+  mutate(mean = 10^logMean) %>% 
+  group_by(trial, ID) %>% 
+  mutate(trial = as.factor(trial)) %>%
+  filter(trial !=  1) %>% 
+  group_by(ID) %>% 
+  summarize(meanRT = mean(mean)) %>% 
+  mutate(trials = as.factor("4seq"), breaks = as.factor("30s"), group = as.factor("Spaced"))
+brAllPostANOVA <- as.data.frame(rbind(brM10PostANOVA, bothMazeRTPostANOVA))
+PostAOV <- (aov(meanRT ~ trials * breaks, data = brAllPostANOVA))
+summary(PostAOV)
+eta_squared(PostAOV, partial = T, generalized = F)
+
+```
+
+```{r, echo=FALSE}
+lettersRTPreID <- lettersRT  %>%
+  filter(str_detect(trialType, "training")) %>% 
+  filter(correct == 1) %>%
+  #filter(sequenceNumber  > 0) %>% 
+  group_by(ID, new_trialNumber, sequenceNumber) %>%
+  #drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(ID, new_trialNumber, sequenceNumber) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  mutate(group = as.factor("Letters")) %>%
+  #filter(prePost == "pre") %>%
+  ungroup() %>%
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0)
+
+write.csv(lettersRTPreID, "data/human/controls/prolific/cleaned/lettersID_clean.csv")
+```
+

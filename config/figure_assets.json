@@ -1,0 +1,92 @@
+[
+  {
+    "id": "figure_1",
+    "source_pdf": "manuscript/manuscript.pdf",
+    "page": 7,
+    "image_name": "Image34.jpg",
+    "sha256": "29d7dbc52d91d66baf8275a240efcd3f29e30366021ebb0505b0faa0540429f3",
+    "output": "figure_1.jpg",
+    "mode": "archived_manuscript_image; not computational regeneration"
+  },
+  {
+    "id": "figure_2",
+    "source_pdf": "manuscript/manuscript.pdf",
+    "page": 8,
+    "image_name": "Image37.jpg",
+    "sha256": "fe2dbe7cc9257b4288ba7b5f869ba1e7af0d332af6329ef27c726d10d4815e10",
+    "output": "figure_2.jpg",
+    "mode": "archived_manuscript_image; not computational regeneration"
+  },
+  {
+    "id": "figure_3",
+    "source_pdf": "manuscript/manuscript.pdf",
+    "page": 11,
+    "image_name": "Image49.jpg",
+    "sha256": "acd0aa4be184cc24f8c92fd8e5d6b593eab7b402816c52269761d989cde21941",
+    "output": "figure_3.jpg",
+    "mode": "archived_manuscript_image; not computational regeneration"
+  },
+  {
+    "id": "figure_4",
+    "source_pdf": "manuscript/manuscript.pdf",
+    "page": 15,
+    "image_name": "Image58.jpg",
+    "sha256": "1446e34424926feee26b97d1be1d6350e5130fc780fdb529c2517a72ee01618c",
+    "output": "figure_4.jpg",
+    "mode": "archived_manuscript_image; not computational regeneration"
+  },
+  {
+    "id": "supplementary_figure_1",
+    "source_pdf": "manuscript/supplement.pdf",
+    "page": 1,
+    "image_name": "Image25.png",
+    "sha256": "5582e457a1f744e86c7368bb90889c66fc496ec5321c0465c4ec291900b3557c",
+    "output": "supplementary_figure_1.png",
+    "mode": "archived_manuscript_image; not computational regeneration"
+  },
+  {
+    "id": "supplementary_figure_2",
+    "source_pdf": "manuscript/supplement.pdf",
+    "page": 2,
+    "image_name": "Image28.png",
+    "sha256": "5c41ae9b866c3ee63f98d3d496b862c583c8d859bb2283b8fe40c0e817e6a42e",
+    "output": "supplementary_figure_2.png",
+    "mode": "archived_manuscript_image; not computational regeneration"
+  },
+  {
+    "id": "supplementary_figure_3",
+    "source_pdf": "manuscript/supplement.pdf",
+    "page": 4,
+    "image_name": "Image38.png",
+    "sha256": "c195f15f681bf3101659d9a2f33d4d5ac6ce14e129cd1ec9b7b1ec0653deb390",
+    "output": "supplementary_figure_3.png",
+    "mode": "archived_manuscript_image; not computational regeneration"
+  },
+  {
+    "id": "supplementary_figure_4",
+    "source_pdf": "manuscript/supplement.pdf",
+    "page": 6,
+    "image_name": "Image43.png",
+    "sha256": "8c45348ee18961d8fde69b5c908cb61bd037ffe6d19a368701ecd3d37a8650d9",
+    "output": "supplementary_figure_4.png",
+    "mode": "archived_manuscript_image; not computational regeneration"
+  },
+  {
+    "id": "supplementary_figure_5",
+    "source_pdf": "manuscript/supplement.pdf",
+    "page": 7,
+    "image_name": "Image46.png",
+    "sha256": "872954d7e79fdc5dd119c575807af595dfee969a53b25a2d8606bec9fdbcf414",
+    "output": "supplementary_figure_5.png",
+    "mode": "archived_manuscript_image; not computational regeneration"
+  },
+  {
+    "id": "supplementary_figure_6",
+    "source_pdf": "manuscript/supplement.pdf",
+    "page": 8,
+    "image_name": "Image49.png",
+    "sha256": "78ebc688308e657f3c10360cd2e1de3c6b6a9200f481dad7f42e47e7c70acaa4",
+    "output": "supplementary_figure_6.png",
+    "mode": "archived_manuscript_image; not computational regeneration"
+  }
+]

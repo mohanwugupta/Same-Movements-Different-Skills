@@ -1,0 +1,52 @@
+[
+  {
+    "original_path": "stimuli/V4SimpleContext/v4-maze-break",
+    "commit": "b62b45a942e339f0a9d2273b04ffc9dbc6651782",
+    "remote": "https://gitlab.pavlovia.org/mohanwugupta/v4-maze-break.git"
+  },
+  {
+    "original_path": "stimuli/V4SimpleContext/v4-melody-break",
+    "commit": "da980bf176183965477cb60b2d60aa1083fe5c10",
+    "remote": "https://gitlab.pavlovia.org/mohanwugupta/v4-melody-break.git"
+  },
+  {
+    "original_path": "stimuli/V4SimpleContext/v4-maze-melody-2",
+    "commit": "9f424362582dd18b450c532ebfa54bd8c68de76a",
+    "remote": "https://gitlab.pavlovia.org/mohanwugupta/v4-maze-melody-2.git"
+  },
+  {
+    "original_path": "stimuli/V4SimpleContext/v4-maze-melody-1",
+    "commit": "5d8215e8b83e9052abd5dc81c361d1840a8c6666",
+    "remote": "https://gitlab.pavlovia.org/mohanwugupta/v4-maze-melody-1.git"
+  },
+  {
+    "original_path": "stimuli/FTT-RI-Controls/Prolific/ftt-letters-prolific",
+    "commit": "19c286601cb438f3b8728e2617c946ba665b2c03",
+    "remote": "https://gitlab.pavlovia.org/mohanwugupta/ftt-letters-prolific.git"
+  },
+  {
+    "original_path": "stimuli/FTT-RI-Controls/Prolific/ftt-numbers-prolific",
+    "commit": "7df8415715ab1281a7cd708c145c6b050769ef45",
+    "remote": "https://gitlab.pavlovia.org/mohanwugupta/ftt-numbers-prolific.git"
+  },
+  {
+    "original_path": "stimuli/FTT-RI-Controls/ftt-letters",
+    "commit": "25eb2ce0349ee48aaec09d035b648ddd8641a3fc",
+    "remote": "https://gitlab.pavlovia.org/mohanwugupta/ftt-letters.git"
+  },
+  {
+    "original_path": "stimuli/FTT-RI-Controls/ftt-numbers",
+    "commit": "f2a0fdff051b6fa952810a2c6a07b768d9f643dd",
+    "remote": "https://gitlab.pavlovia.org/mohanwugupta/ftt-numbers.git"
+  },
+  {
+    "original_path": "stimuli/FTT-RI-Controls/ftt-numbers-melody",
+    "commit": "f2627ffc1ef82e1e82767c7f34a62e25ddaf583a",
+    "remote": "https://gitlab.pavlovia.org/mohanwugupta/ftt-numbers-melody.git"
+  },
+  {
+    "original_path": "stimuli/FTT-RI-Controls/ftt-letters-melody",
+    "commit": "b783126537567860624cf4929a6c2cdce8d604d3",
+    "remote": "https://gitlab.pavlovia.org/mohanwugupta/ftt-letters-melody.git"
+  }
+]

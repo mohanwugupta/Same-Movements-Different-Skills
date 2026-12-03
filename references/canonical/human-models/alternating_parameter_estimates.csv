@@ -1,0 +1,25 @@
+counterBalance,counterBalance_label,model,model_code,parameter,estimate
+1,Maze first,Lump,M1,A,0.9764581996390901
+1,Maze first,Lump,M1,C,134.63010534189405
+1,Maze first,Lump,M1,tau_rec,858.8932023749471
+1,Maze first,Cross,M2,A_Maze,0.9198908986122448
+1,Maze first,Cross,M2,A_cross,0
+1,Maze first,Cross,M2,A_Melody,0.9584745371434574
+1,Maze first,Cross,M2,C,376.56338457536145
+1,Maze first,Cross,M2,tau_rec,0
+1,Maze first,Split,M3,A_Maze,0.9198908986122448
+1,Maze first,Split,M3,A_Melody,0.9584745371434574
+1,Maze first,Split,M3,C,376.56338457536145
+1,Maze first,Split,M3,tau_rec,0
+2,Melody first,Lump,M1,A,0.9482086186740498
+2,Melody first,Lump,M1,C,105.83013197042871
+2,Melody first,Lump,M1,tau_rec,25.20891579132868
+2,Melody first,Cross,M2,A_Maze,0.8723076446748826
+2,Melody first,Cross,M2,A_cross,0
+2,Melody first,Cross,M2,A_Melody,0.9556098516972154
+2,Melody first,Cross,M2,C,444.61190363430757
+2,Melody first,Cross,M2,tau_rec,0
+2,Melody first,Split,M3,A_Maze,0.8723076446748826
+2,Melody first,Split,M3,A_Melody,0.9556098516972154
+2,Melody first,Split,M3,C,444.61190363430757
+2,Melody first,Split,M3,tau_rec,0

@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Motor CI Experiment</title>
+    <!-- Close Blocked S1 -->
+
+    <!-- Include jsPsych library -->
+    <script type="text/javascript" src="https://unpkg.com/jspsych@8.0.0"></script>
+    <script type="text/javascript" src="https://unpkg.com/@jspsych/plugin-html-button-response@2.0.0"></script>
+    <script type="text/javascript" src="https://unpkg.com/@jspsych/plugin-serial-reaction-time@2.0.0"></script>
+    <script type="text/javascript" src="https://unpkg.com/@jspsych/plugin-survey@2.0.0"></script>
+    <script type="text/javascript" src="https://unpkg.com/@jspsych/plugin-preload@2.0.0"></script>
+    <script type="text/javascript" src="https://unpkg.com/@jspsych/plugin-html-keyboard-response@1.1.3"></script>
+    <script type="text/javascript" src="https://unpkg.com/@jspsych/plugin-survey-html-form@1.0.3"></script>
+    <script type="text/javascript" src="https://unpkg.com/@jspsych/plugin-survey-likert@1.1.3"></script>
+    <script type="text/javascript" src="lib/vendors/jquery-2.2.0.min.js"></script>
+    <script type="text/javascript" src="lib/jspsych-7-pavlovia-2022.1.1.js"></script>
+    <script type="text/javascript" src="https://unpkg.com/@jspsych/plugin-canvas-keyboard-response@2.0.0"></script>
+    <script type="text/javascript" src="https://unpkg.com/@jspsych/plugin-instructions@2.0.0"></script>
+    <script type="text/javascript" src="https://unpkg.com/@jspsych/plugin-audio-keyboard-response@2.0.0"></script>
+    <link href="https://unpkg.com/jspsych@7.3.3/css/jspsych.css" rel="stylesheet" type="text/css" />
+    <script src="https://pixijs.download/release/pixi.js"></script>
+
+    <style>
+        .jspsych-content {
+            text-align: center;
+            margin: auto;
+        }
+
+        .nback-stimulus {
+            font-size: 72px;
+            /* Set the desired font size */
+            text-align: center;
+            /* Center the letter */
+            color: black;
+            /* Optional: Adjust the color */
+        }
+
+        #gameCanvas {
+            display: none;
+            /* Hide the canvas when instructions are displayed */
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="gameCanvas" width="600" height="600"></canvas>
+
+</body>
+
+<script>
+    // Experiment Structure:
+    // Instructions
+    // Key-staff notation mapping (study and test)
+    // Key-audio mapping (study and test)
+    // example sequence (test)
+    // n-back instructions
+    // n-back (test)
+    // training
+    // math problems
+    // test
+
+    let condition_number=1;
+    let taskOrder="melodyA";
+    // TRIAL COUNTERS & PARAMETERS
+    let currentIndex = 0;
+    let loopCounter = 0; // Initialize the loop counter
+    const warmupTrials = 2; // 2 Define the maximum number of loops
+    const trainingTrials = 13; // 13 Define the maximum number of loops
+    const warmupTestTrials = 1; // 1 Define the maximum number of loops
+    const testTrials = 2; // 2 Define the maximum number of loops
+    const warmupTrainingSequences = 2; // 2
+    const warmupTestSequences = 2; // 2
+    const trainingSequences = 10; // 10
+    const testSequences = 10; // 10
+
+    // add in math problem time here too. 
+    const timeLimit = 900000; // 15 minutes 900000ms
+    const nbackTrials = 2; //7
+
+    const jsPsych = initJsPsych({
+        on_finish: () => {
+            window.location.href = "about:blank";// CHANGE COMPLETION CODE
+        }
+    });
+
+    // Function to generate the random code for SONA participant to send
+    function generateRandomCode() {
+        const randomNumber = Math.floor(1000 + Math.random() * 9000); // 4-digit number
+        return `MG${randomNumber}55`;
+    }
+
+    const randomCode = generateRandomCode();
+
+    var tvid = randomCode;
+
+
+    // addition rest period stuff
+    // Addition min and max values
+    const addendMin = 10;
+    const addendMax = 99;
+    // generate numbers to add together for 5 minute retention interval
+    let sum1 = [],
+        sum2 = [],
+        min = 10,
+        max = 99,
+        qty = 1000,
+        ii = 0,
+        num,
+        add1,
+        add2,
+        additionCounter = 0,
+        startTime = null,
+        elapsedTime;    // Variable to store the start time;
+
+    while (ii < qty) {
+        num = Math.floor(Math.random() * (max - min + 1)) + min;
+        sum1[ii] = num;
+        ii += 1;
+    }
+
+    ii = 0;
+    while (ii < qty) {
+        num = Math.floor(Math.random() * (max - min + 1)) + min;
+        sum2[ii] = num;
+        ii += 1;
+
+    }
+    // Timeline for jsPsych
+    const timeline = [];
+
+    // /* init connection with pavlovia.org */
+    let pavlovia_init = {
+        type: jsPsychPavlovia,
+        command: "init"
+    };
+    timeline.push(pavlovia_init);
+
+    // Variables to track response times and button mashing behavior
+    let lastResponseTime = null;
+    let consecutiveRapidPresses = 0;
+    const rapidPressThreshold = 90; // Threshold for detecting rapid presses (in ms)
+    const maxRapidPresses = 3; // Number of rapid presses allowed before warning
+    let consecutiveIncorrectResponses = 0;
+    const maxIncorrectResponses = 9; // Number of incorrect responses allowed
+    const activeKeys = new Set();    // Tracks currently pressed keys
+    let responseLog = []; // Log each keypress data
+    let itemCorrect;  // 1 for correct, 0 for incorrect
+
+    // const countDownPrompt1 = ` <p> You will use keys 1-4 on the next trial. </p > 
+    //     <p> The task will begin in <span id="countdown">3</span> seconds.</p > `;
+    // const countDownPrompt2 = ` <p> You will use keys Z-V on the next trial. </p > 
+    //     <p> The task will begin in <span id="countdown">3</span> seconds.</p > `;
+
+    // Initialize sequence and item counters
+    let sequenceNumber = 1; // Start with the first sequence
+    let trialNumber = 0;          // Tracks trial number
+
+    // Assign sequences based on the counterbalance condition
+    let firstSequence,
+        secondSequence;
+
+    // COUNTERBALANCING KEY ASSIGNMENT
+    // const responseMapA = ["1", "2", "3", "4"];
+    const responseMapA = ["a", "s", "d", "f"];
+
+    // highlighted notes for the sequence
+    // let stimuliMelodySequenceA = [
+    //     { image: "sequence/S1.svg", key: "2" },
+    //     { image: "sequence/S2.svg", key: "1" },
+    //     { image: "sequence/S3.svg", key: "4" },
+    //     { image: "sequence/S4.svg", key: "2" },
+    //     { image: "sequence/S5.svg", key: "3" },
+    //     { image: "sequence/S6.svg", key: "1" },
+    //     { image: "sequence/S7.svg", key: "4" },
+    //     { image: "sequence/S8.svg", key: "3" }
+    // ];
+
+    let stimuliMelodySequenceA = [
+        { image: "sequence/S1.svg", key: "s" },
+        { image: "sequence/S2.svg", key: "a" },
+        { image: "sequence/S3.svg", key: "f" },
+        { image: "sequence/S4.svg", key: "s" },
+        { image: "sequence/S5.svg", key: "d" },
+        { image: "sequence/S6.svg", key: "a" },
+        { image: "sequence/S7.svg", key: "f" },
+        { image: "sequence/S8.svg", key: "d" }
+    ]; 
+
+    // let exampleMelodySequenceA = [
+    //     { image: "example/E1.svg", key: "3" },
+    //     { image: "example/E2.svg", key: "4" },
+    //     { image: "example/E3.svg", key: "1" },
+    //     { image: "example/E4.svg", key: "3" },
+    //     { image: "example/E5.svg", key: "2" },
+    //     { image: "example/E6.svg", key: "4" },
+    //     { image: "example/E7.svg", key: "1" },
+    //     { image: "example/E8.svg", key: "2" }
+    // ];
+
+    let exampleMelodySequenceA = [
+        { image: "example/E1.svg", key: "d" },
+        { image: "example/E2.svg", key: "f" },
+        { image: "example/E3.svg", key: "a" },
+        { image: "example/E4.svg", key: "d" },
+        { image: "example/E5.svg", key: "s" },
+        { image: "example/E6.svg", key: "f" },
+        { image: "example/E7.svg", key: "a" },
+        { image: "example/E8.svg", key: "s" }
+    ];
+
+    const preloadMelodyA = {};
+    stimuliMelodySequenceA.forEach((mapping) => {
+        const img = new Image();
+        img.src = mapping.image;
+        preloadMelodyA[mapping.image] = img;
+    });
+
+    const preloadMelodyAWarmup = {};
+    exampleMelodySequenceA.forEach((mapping) => {
+        const img = new Image();
+        img.src = mapping.image;
+        preloadMelodyAWarmup[mapping.image] = img;
+    });
+
+    // Cache to store preloaded audio objects
+    const audioCache = {};
+
+    // Preload audio files function
+    function preloadAudio(audioPaths) {
+        Object.keys(audioPaths).forEach(key => {
+            audioCache[key] = new Audio(audioPaths[key]);
+        });
+    }
+
+    // Define note assignments (C5, E5, G5, C6 in ascending order)
+    const noteAssignments = ["noteAudios/C5.mp3", "noteAudios/E5.mp3", "noteAudios/G5.mp3", "noteAudios/C6.mp3"];
+
+    const notePaths1 = {
+        [responseMapA[0]]: noteAssignments[0], // First key -> C5
+        [responseMapA[1]]: noteAssignments[1], // Second key -> E5
+        [responseMapA[2]]: noteAssignments[2], // Third key -> G5
+        [responseMapA[3]]: noteAssignments[3]  // Fourth key -> C6
+    };
+
+
+    // Preload the melodies
+    preloadAudio(notePaths1);
+
+    // Function to create dynamic prompt text
+    function getTrialPrompt(task, hand, keys, color) {
+        // Assign blue for mazeA, red for mazeB
+        return `<strong style="color: ${color};">Please play the melody as quickly as possible with your ${hand.toUpperCase()} HAND using keys ${keys.join(', ').toUpperCase()}.</strong>`;
+    }
+
+    const handForTaskA = "LEFT";
+    const colorForTaskA = "blue";
+    // Assign prompts dynamically
+    const trialPromptA = getTrialPrompt("melodyA", handForTaskA, responseMapA, colorForTaskA);
+
+    // Function to play a sound using the preloaded audio
+    function playSoundForKey(key) {
+        if (audioCache[key]) {
+            audioCache[key].currentTime = 0; // Reset playback position
+            audioCache[key].play();
+        }
+    }
+
+    const preloadAudioStep = {
+        type: jsPsychPreload,
+        auto_preload: false, // Disable automatic detection
+        preload_function: () => {
+            preloadAudio(notePaths1);
+        }
+    };
+
+    timeline.unshift(preloadAudioStep);
+
+    // Collect all audio URLs for preloading
+    const audioFilesA = Object.values(notePaths1);
+    let melodyA;
+
+
+    // Define the correct answer
+    const audioCheckAnswer1 = "doctor"; // Replace with the actual word you expect
+
+    // start experiment with audio check. 
+    var audioCheck1 =
+    {
+        type: jsPsychHtmlKeyboardResponse,
+        stimulus: `
+         <p>In order to complete this experiment, you must use headphones or be in a quiet area where you can play sound outloud.</p>
+        <p>Please listen to the following audio clip and type in the word you hear.</p>
+        <audio id="audio-check" src="https://media.merriam-webster.com/audio/prons/en/us/mp3/d/doctor01.mp3" controls></audio>
+        <br><br>
+        <input type="text" id="audio-response" placeholder="Type the word here" style="font-size: 16px;">
+        <br><br>
+        <button id="submit-button">Submit</button>
+    `,
+        choices: "NO_KEYS", // No key press responses; only use the button
+        on_load: () => {
+            document.getElementById("submit-button").addEventListener("click", function () {
+                const response = document.getElementById("audio-response").value.trim().toLowerCase();
+                if (response === audioCheckAnswer1.toLowerCase()) {
+                    jsPsych.finishTrial({ correct: true });
+                } else {
+                    alert("Incorrect response. Please listen again and try to type the word you hear.");
+                    document.getElementById("audio-response").value = ""; // Clear input field
+                }
+            });
+        },
+        on_finish: function () {
+            console.log("Clearing canvas and instructions.");
+            const canvas = document.querySelector("canvas");
+            if (canvas) {
+                const ctx = canvas.getContext("2d");
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+        }
+    };
+    timeline.push(audioCheck1);
+
+    let instructionsMelody = {
+        type: jsPsychInstructions,
+        pages: [
+            `
+        <p>You are a famous pianist learning a new melody for an upcoming recital.</p>
+        <p>Your task is to learn to play the melody as quickly and accurately as possible.</p>
+        <p>You will use your <strong> ${handForTaskA.toUpperCase()} HAND</strong>.</p>
+        `,
+
+            `
+        <p><You will use the following keys:</p>
+        <ul>
+            ${responseMapA.map((key, index) => `<li><strong style="color: ${colorForTaskA};">${key.toUpperCase()}</strong></li>`).join('')}
+        </ul>
+        <p>You may hear a musical note when pressing a key.</p>
+        <p>Your goal is to play the melody correctly, as quickly and accurately as possible.</p>
+        `,
+
+            `
+        <p>You will play this melody MANY times.</p>
+
+        `
+        ],
+        show_clickable_nav: true,
+        button_label_previous: "Back",
+        button_label_next: "Next",
+    };
+
+    timeline.push(instructionsMelody);
+
+    let currentMappingIndex = 0;
+    let totalTrials = 0;
+    let correctTrials = 0;
+    let consecutivePerfectLoops = 0;
+    let totalLoops = 0;
+
+    const maxLoops = 10; // Optional max loop limit
+
+    // Learning phase: Show each note and corresponding key
+    // Assign the appropriate mapping based on counterbalance condition
+
+    // Define the correct key-to-audio mappings
+    // const audioMappingA = [
+    //     { key: "1", audio: "noteAudios/C5.mp3" },
+    //     { key: "2", audio: "noteAudios/E5.mp3" },
+    //     { key: "3", audio: "noteAudios/G5.mp3" },
+    //     { key: "4", audio: "noteAudios/C6.mp3" }
+    // ];
+
+    const audioMappingA = [
+        { key: "a", audio: "noteAudios/C5.mp3" },
+        { key: "s", audio: "noteAudios/E5.mp3" },
+        { key: "d", audio: "noteAudios/G5.mp3" },
+        { key: "f", audio: "noteAudios/C6.mp3" }
+    ];
+
+    let consecutiveCorrectLoops = 0; // Track the number of perfect loops
+    let totalSoundLoops = 0; // Track the total number of loops
+
+    // const keySwitchInstructions = {
+    //     type: jsPsychInstructions,
+    //     pages: [
+    //         `You will now practice with the other set of keys. 
+    //     `
+    //     ],
+    //     show_clickable_nav: true,
+    // };
+
+    // Add the test to the timeline
+    // timeline.push(keySwitchInstructions, noteAudioLearningPhaseB, noteSoundTestB);
+
+    const breakTime = 10;
+    function countdownTimer(duration) {
+        return {
+            type: jsPsychHtmlKeyboardResponse,
+            stimulus: function () {
+                return '<div id="countdown" style="font-size: 48px;">10</div>';
+            },
+            choices: "NO_KEYS",
+            trial_duration: duration * 1000, // duration in milliseconds
+            on_load: function () {
+                let count = duration;
+                const countdownElem = document.getElementById("countdown");
+                const interval = setInterval(() => {
+                    count--;
+                    if (countdownElem) {
+                        countdownElem.textContent = count;
+                    }
+                    if (count <= 0) {
+                        clearInterval(interval);
+                    }
+                }, 1000);
+            }
+        };
+    }
+
+    // for example warmup Trial
+    function createWarmupLoopMelodyA() {
+        return {
+            timeline: [
+                // White flash trial (conditional)
+                {
+                    timeline: [
+                        {
+                            type: jsPsychCanvasKeyboardResponse,
+                            canvas_size: [600, 800],
+                            stimulus: function (c) {
+                                const ctx = c.getContext('2d');
+                                ctx.fillStyle = 'white';
+                                ctx.fillRect(0, 0, c.width, c.height);
+                            },
+                            choices: "NO_KEYS",
+                            trial_duration: 150,
+                        }
+                    ],
+                    conditional_function: function () {
+                        const last = jsPsych.data.get().last(1).values()[0];
+                        return last && last.correct === false;
+                    }
+                },
+
+                // Main response trial
+                {
+                    type: jsPsychCanvasKeyboardResponse,
+                    canvas_size: [600, 800],
+                    stimulus: function (c) {
+                        const ctx = c.getContext('2d');
+                        const currentImage = preloadMelodyAWarmup[exampleMelodySequenceA[currentIndex].image];
+                        ctx.clearRect(0, 0, c.width, c.height);
+                        ctx.drawImage(currentImage, 0, 200, 800, 500);
+                    },
+                    choices: "ALL_KEYS",
+                    prompt: trialPromptA,
+                    data: function () {
+                        return {
+                            correct_response: exampleMelodySequenceA[currentIndex].key.toString(),
+                            stimulus_index: currentIndex,
+                            stimulus_image: exampleMelodySequenceA[currentIndex].image,
+                            keypressNumber: currentIndex,
+                            sequenceNumber: loopCounter,
+                            hand_used: handForTaskA,
+                            key_mapping: responseMapA
+                        };
+                    },
+                    on_finish: function (data) {
+                        data.previousIndex = currentIndex;
+
+                        // playSoundForKey(data.response);
+
+                        if (data.response === data.correct_response) {
+                            data.correct = true;
+                            currentIndex++;
+                        } else {
+                            data.correct = false;
+                            currentIndex = 0;
+                        }
+                    }
+                }
+            ],
+            loop_function: function () {
+                if (currentIndex >= exampleMelodySequenceA.length) {
+                    loopCounter++;
+                    currentIndex = 0;
+                }
+                return loopCounter < warmupTrainingSequences;
+            }
+        };
+    }
+
+    let warmupInstructionsMelody = {
+        type: jsPsychInstructions,
+        pages: [
+            `
+        <p>You will now practice playing an example melody to make sure you understand this task. </p>
+        <p>Please complete it as quickly and accurately. </p>
+        <p>You must correctly complete the melody twice before advancing to the main experiment. </p>
+        <p>If you input an incorrect keypress, the screen will briefly flash and then reset to start of the current melody you are on. </p>
+        <p>There will be a 10 second break between trials. </p>
+
+        `
+        ],
+        show_clickable_nav: true,
+    };
+
+    // wamrup trials
+
+    const warmUpLoopTrainingMelodyA = {
+        timeline: [createWarmupLoopMelodyA()],
+        repetitions: warmupTrainingSequences, // Number of reps
+        data: {
+            keyLabel: responseMapA,
+            trialType: "warmup melodyA",
+            trialNumber: trialNumber,
+            counterBalance: condition_number,
+            taskOrder: taskOrder
+        },
+        on_timeline_start: function () {
+            currentIndex = 0; // Reset index
+            loopCounter = 0; // Reset counter
+        },
+        on_finish: (data) => {
+            trialNumber++; // Increment trialNumber at the end of each trial
+        }
+    };
+
+
+    const warmUpLoopTrainingMelody = {
+        timeline: [warmupInstructionsMelody, warmUpLoopTrainingMelodyA, countdownTimer(breakTime)],
+        repetitions: 1, // Number of reps
+    };
+
+    timeline.push(warmUpLoopTrainingMelody);
+
+    // actual training sequence is swapped with "example" on purpose
+    let startExperimentInstructions = {
+        type: jsPsychInstructions,
+        pages: [
+            `
+        <p>The main experiment will now begin. </p>
+        <p>Remember that these trials will last for 10 sequences each. </p>
+        <p>You will then have a break of 10 seconds. </p>
+        <p>You will do this MANY times. </p>
+        `
+        ],
+        show_clickable_nav: true,
+    };
+
+    timeline.push(startExperimentInstructions);
+
+    // for training and test trials
+    function createSequenceLoopMelodyA(numSequences) {
+        return {
+            timeline: [
+                // White flash trial (conditional)
+                {
+                    timeline: [
+                        {
+                            type: jsPsychCanvasKeyboardResponse,
+                            canvas_size: [600, 800],
+                            stimulus: function (c) {
+                                const ctx = c.getContext('2d');
+                                ctx.fillStyle = 'white';
+                                ctx.fillRect(0, 0, c.width, c.height);
+                            },
+                            choices: "NO_KEYS",
+                            trial_duration: 150,
+                        }
+                    ],
+                    conditional_function: function () {
+                        const last = jsPsych.data.get().last(1).values()[0];
+                        return last && last.correct === false;
+                    }
+                },
+                {
+                    type: jsPsychCanvasKeyboardResponse,
+                    canvas_size: [600, 800],
+                    stimulus: function (c) {
+                        const ctx = c.getContext('2d');
+                        const currentImage = preloadMelodyA[stimuliMelodySequenceA[currentIndex].image];
+                        ctx.clearRect(0, 0, c.width, c.height);
+                        ctx.drawImage(currentImage, 0, 200, 800, 500);
+                    },
+                    choices: "ALL_KEYS",
+                    prompt: trialPromptA,
+                    data: function () {
+                        return {
+                            correct_response: stimuliMelodySequenceA[currentIndex].key.toString(),
+                            stimulus_index: currentIndex,
+                            stimulus_image: stimuliMelodySequenceA[currentIndex].image,
+                            keypressNumber: currentIndex,
+                            sequenceNumber: loopCounter,
+                            hand_used: handForTaskA,
+                            key_mapping: responseMapA,
+                            ID: tvid
+                        };
+                    },
+                    on_finish: function (data) {
+                        console.log("User Response:", data.response);
+                        console.log("Correct Response:", data.correct_response);
+
+                        // play keypress audio
+                        // playSoundForKey(data.response);
+
+                        // Check if the response matches the correct key
+                        if (data.response === data.correct_response) {
+                            data.correct = true;
+                            currentIndex++;
+                            console.log("Correct response! Advancing to next index:", currentIndex);
+                        } else {
+                            data.correct = false;
+                            currentIndex = 0;
+                            console.log("Incorrect response! Restarting sequence.");
+                        }
+                    },
+                },
+            ],
+            loop_function: function () {
+                console.log(`Loop Counter: ${loopCounter}, Current Index: ${currentIndex}`);
+
+                if (currentIndex >= stimuliMelodySequenceA.length) {
+                    loopCounter++;
+                    currentIndex = 0;
+                    console.log(`Loop ${loopCounter} completed.`);
+                }
+
+                return loopCounter < numSequences; // Now uses function parameter
+            },
+        };
+    }
+
+
+    timeline.unshift(preloadAudioStep);
+
+    const trialLoopTrainingMelodyA = {
+        timeline: [createSequenceLoopMelodyA(trainingSequences)], // N-back first, then melody    
+        data: function () {
+            return {
+                trialNumber: trialNumber,
+                trialType: "training melodyA",
+                taskOrder: taskOrder,
+                counterBalance: condition_number,
+                keyLabel: responseMapA,
+                ID: tvid
+            };
+        },
+        on_timeline_start: function () {
+            currentIndex = 0; // Reset index
+            loopCounter = 0; // Reset counter
+        }
+    };
+
+
+    // training trials
+    const trialLoopTraining = {
+        repetitions: trainingTrials,
+        timeline: [trialLoopTrainingMelodyA, countdownTimer(breakTime)], // Melody first        repetitions: trainingTrials, // Number of reps
+        data: function () {
+            return {
+                trialNumber: trialNumber,
+                taskOrder: taskOrder,
+                counterBalance: condition_number,
+            };
+        },
+        on_timeline_start: function () {
+            currentIndex = 0; // Reset index
+            loopCounter = 0; // Reset counter
+        },
+        on_finish: (data) => {
+            trialNumber++; // Increment trialNumber at the end of each trial
+        }
+    };
+
+    timeline.push(trialLoopTraining);
+
+    // math problems
+    // Define the correct answer
+    const audioCheckAnswer2 = "test";
+
+    // start experiment with audio check. 
+    var audioCheck2 =
+    {
+        type: jsPsychHtmlKeyboardResponse,
+        stimulus: `
+        <p>In order to complete this experiment, you must use headphones or be in a quiet area where you can play sound outloud.</p>
+        <p>Please listen to the following audio clip and type in the word you hear.</p>
+        <audio id="audio-check" src="https://media.merriam-webster.com/audio/prons/en/us/mp3/t/test0001.mp3" controls></audio>
+        <br><br>
+        <input type="text" id="audio-response" placeholder="Type the word here" style="font-size: 16px;">
+        <br><br>
+        <button id="submit-button">Submit</button>
+    `,
+        choices: "NO_KEYS", // No key press responses; only use the button
+        on_load: () => {
+            document.getElementById("submit-button").addEventListener("click", function () {
+                const response = document.getElementById("audio-response").value.trim().toLowerCase();
+                if (response === audioCheckAnswer2.toLowerCase()) {
+                    jsPsych.finishTrial({ correct: true });
+                } else {
+                    alert("Incorrect response. Please listen again and try to type the word you hear.");
+                    document.getElementById("audio-response").value = ""; // Clear input field
+                }
+            });
+        }
+    };
+    timeline.push(audioCheck2);
+
+
+    function additionItems() {
+        add1 = sum1[additionCounter];
+        add2 = sum2[additionCounter];
+        additionCounter++;
+
+        return [add1, add2];
+    }
+
+    // Declare global variables
+    let global_add1, global_add2, global_correctAnswer;
+    [global_add1, global_add2] = additionItems();
+    // global_correctAnswer = global_add1 + global_add2;
+
+    const additionExperimentInstructions = {
+        type: jsPsychInstructions,
+        pages: [
+            `
+        <p>You will now do addition problems for 15 minutes.  </p>
+        <p>Please start the problems and if you need a break, please take it during this time. </p>
+       
+        `
+        ],
+        show_clickable_nav: true,
+    };
+
+    timeline.push(additionExperimentInstructions);
+
+    const additionTask = {
+        type: jsPsychSurveyHtmlForm,
+        preamble: `<p> Add the two numbers and enter the answer: </p>`,
+        on_start: function () {
+            // Ensure start time is set only once
+            if (!startTime) {
+                startTime = Date.now();
+            }
+
+            // Generate numbers for the trial
+            [global_add1, global_add2] = additionItems();
+            global_correctAnswer = global_add1 + global_add2;
+        },
+        html: function () {
+            // Ensure values exist before rendering
+            if (typeof global_add1 === "undefined" || typeof global_add2 === "undefined") {
+                console.error("add1 or add2 is undefined. Check additionItems function.");
+                return `<p> 3 + 5 = <input type="text" id="test-resp-box" name="response" size="10" required /></p>`;
+
+            }
+
+            return `<p> ${global_add1} + ${global_add2} = <input type="text" id="test-resp-box" name="response" size="10" required /></p>`;
+        },
+        autofocus: 'test-resp-box',
+        data: function () {
+            return {
+                trialNumber: trialNumber,
+                trialType: "addition",
+                counterBalance: condition_number,
+                taskOrder: taskOrder,
+                add1: global_add1,
+                add2: global_add2,
+                correctAnswer: global_correctAnswer,
+                ID: tvid
+            };
+        },
+        on_finish: function (data) {
+            // Extract response safely
+            let responseStr = data.response?.response || ""; // Get response string or empty string if undefined
+
+            // Convert response to an integer safely
+            let responseInt = parseInt(responseStr.trim(), 10);
+
+            // Check if conversion was successful
+            if (isNaN(responseInt)) {
+                console.warn(`Participant's response is invalid: "${responseStr}". Defaulting to NaN.`);
+                responseInt = NaN;
+            }
+
+            // Store participant's response and correctness
+            data.addResponse = responseInt;
+            data.correct = responseInt === data.correctAnswer;
+
+            console.log(`Numbers: ${data.add1} + ${data.add2} = ${data.correctAnswer}`);
+            console.log(`Participant Answer: ${data.addResponse}, Correct: ${data.correct}`);
+        }
+    };
+
+    // Conditional looping function until time runs out
+    const loopUntilTimeElapsed = {
+        timeline: [additionTask],
+        loop_function: () => {
+            // Calculate elapsed time
+            elapsedTime = Date.now() - startTime;
+
+            // Continue looping if elapsed time is less than the time limit
+            return elapsedTime < timeLimit;
+        }
+    };
+    timeline.push(loopUntilTimeElapsed);
+
+    // test trial instructions
+    let testInstructions = [
+        {
+            type: jsPsychHtmlButtonResponse,
+            stimulus: `
+                <p> You will again perform the melody task.</p >
+                  <p> You will only have to type ${testSequences} sequences per trial.</p>
+                  <p> Click "Next" to proceed. </p>`,
+            choices: ['Next']
+        },
+        {
+            type: jsPsychHtmlButtonResponse,
+            stimulus: `
+        <p> Before starting again, you will warmup by completing one sequence.
+            The warmup trial will last 4 seconds and you must accurately complete one sequence
+        in order to advance. </p > `,
+            choices: ['Next']
+        }
+    ];
+    timeline.push(...testInstructions);
+
+    // warmup trial 
+    // FIX 
+    // add if statement as well. 
+
+    const testWarmupMelodyA = {
+        timeline: [createSequenceLoopMelodyA(warmupTestSequences)],
+        data: {
+            keyLabel: responseMapA,
+            trialType: "test warmupA",
+            counterBalance: condition_number,
+            taskOrder: taskOrder,
+            ID: tvid
+        },
+        on_timeline_start: function () {
+            currentIndex = 0; // Reset index
+            loopCounter = 0; // Reset counter
+        },
+        on_finish: (data) => {
+            data.trialNumber = trialNumber;
+        }
+    };
+
+    const testWarmup = {
+        timeline: [testWarmupMelodyA],
+        repetitions: warmupTestTrials,
+        data: function () {
+            return {
+                trialNumber: trialNumber,
+                counterBalance: condition_number,
+                taskOrder: taskOrder,
+                ID: tvid
+            };
+
+        },
+        on_timeline_start: function () {
+            currentIndex = 0; // Reset index
+            loopCounter = 0; // Reset counter
+            trialNumber++;
+        },
+        on_finish: (data) => {
+            trialNumber++; // Increment trialNumber at the end of each trial
+        }
+    };
+
+    // test trials
+
+    const testLoopTrainingMelodyA = {
+        timeline: [createSequenceLoopMelodyA(testSequences)],
+        data: {
+            trialNumber: trialNumber,
+            keyLabel: responseMapA,
+            trialType: "test melodyA",
+            counterBalance: condition_number,
+            taskOrder: taskOrder,
+            ID: tvid
+        },
+        on_timeline_start: function () {
+            currentIndex = 0; // Reset index
+            loopCounter = 0; // Reset counter
+        }
+    };
+
+
+    const testLoopTraining = {
+        timeline: [testLoopTrainingMelodyA, countdownTimer(breakTime)], // Melody first
+        repetitions: testTrials, // Number of reps
+        data: function () {
+            return {
+                trialNumber: trialNumber,
+                counterBalance: condition_number,
+                taskOrder: taskOrder,
+                ID: tvid
+            };
+        },
+        on_timeline_start: function () {
+            currentIndex = 0; // Reset index
+            loopCounter = 0; // Reset counter
+        },
+        on_finish: (data) => {
+            trialNumber++; // Increment trialNumber at the end of each trial
+        }
+    };
+
+    timeline.push(testWarmup, testLoopTraining);
+
+
+    const sequenceRecallMelodyA = {
+        type: jsPsychSurveyHtmlForm,
+        preamble: `<p>Can you type out the solution you learned for ${responseMapA.map((key, index) => `<li><strong style="color: "blue"">${key.toUpperCase()}</strong></li>`).join('')}
+?</p>
+               <p>Please enter the keys in the correct order.</p>`,
+        html: `<input type="text" id="sequence-response" name="sequence" style="width: 80%; font-size: 16px;" required>`,
+        autofocus: "sequence-response",
+        button_label: "Submit",
+        data: {
+            trialType: "sequence_recall"
+        }
+    };
+
+    timeline.push(sequenceRecallMelodyA);
+
+    const music_training_question = {
+        type: jsPsychSurveyHtmlForm,
+        preamble: "<p>Have you had prior music training in reading staff notation?</p>",
+        html: `
+        <label>
+            <input type="radio" name="music_training" value="No" required> No
+        </label><br>
+        <label>
+            <input type="radio" name="music_training" value="Yes"> Yes
+        </label><br>
+        <label>If yes, how many years? 
+            <input type="number" id="years_training" name="years_training" min="0" max="100" step="1" disabled>
+        </label>
+    `,
+        required: true,
+        on_load: function () {
+            document.querySelectorAll('input[name="music_training"]').forEach((elem) => {
+                elem.addEventListener("change", function () {
+                    document.getElementById("years_training").disabled = (this.value !== "Yes");
+                });
+            });
+        }
+    };
+
+    timeline.push(music_training_question);
+
+    // Debriefing form
+    const demos = {
+        type: jsPsychSurveyHtmlForm,
+        preamble: `<p> Enter your demographic information below:</p > `,
+        html: `
+        <p>Did you hear the musical notes when you pressed keys during the trial? 
+            <input type="radio" name="musicHeard" value="yes" required> Yes
+            <input type="radio" name="musicHeard" value="no" required> No
+        </p>        <p> Age: <input id="age" name="age" type="number" required></p>
+        <p>Sex assigned at birth: 
+            <input type="radio" name="sex" value="male" required> Male
+            <input type="radio" name="sex" value="female" required> Female
+        </p>
+        <p>Did anything unusual happen during the experiment?</p>
+        <textarea name="comments"></textarea>
+        <div id="continue-container" style="display: none;">
+            <button id="continue-button" type="submit">Continue</button>
+        </div>
+    `,
+        on_load: () => {
+            const ageInput = document.getElementById('age');
+            const sexInputs = document.getElementsByName('sex');
+            const continueButton = document.getElementById('jspsych-survey-html-form-next');
+
+            // Hide the continue button initially
+            continueButton.style.display = 'none';
+
+            function checkFormCompletion() {
+                const ageFilled = ageInput.value !== '';
+                const sexFilled = Array.from(sexInputs).some(input => input.checked);
+
+                // Display the continue button only if both fields are filled out
+                if (ageFilled && sexFilled) {
+                    continueButton.style.display = 'flex';
+                } else {
+                    continueButton.style.display = 'none';
+                }
+            }
+
+            // Add event listeners to check for changes
+            ageInput.addEventListener('input', checkFormCompletion);
+            sexInputs.forEach(input => input.addEventListener('change', checkFormCompletion));
+        }
+    };
+    timeline.push(demos);
+
+
+    /* finish connection with pavlovia.org */
+    var pavlovia_finish = {
+        type: jsPsychPavlovia,
+        command: "finish",
+        participantId: tvid
+    };
+
+    timeline.push(pavlovia_finish);
+
+    // Final trial to display the code
+    const debrief = {
+        type: jsPsychHtmlButtonResponse,
+        stimulus: () => {
+            return `
+            <p>Your completion code is: <strong>${randomCode}</strong></p>
+            <p>Please copy this code and email chandrag@princeton.edu with your name to confirm the completion.</p>
+            <p>Once you have sent the email, please read the briefing below.</p>
+            <iframe src="mg9965_debriefing.pdf" width="100%" height="600px" style="border: none;"></iframe>
+            `
+        },
+        choices: ["Continue"],  // Provide a continue button
+        trial_duration: null     // Set to wait for user action
+    };
+
+    timeline.push(debrief);
+
+    // Run experiment
+    jsPsych.run(timeline);
+
+</script>
+
+</html>

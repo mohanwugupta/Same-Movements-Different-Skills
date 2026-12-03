@@ -1,0 +1,35 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv*/
+.Rhistory
+.RData
+.Rproj.user/
+build/
+release/
+.cache/
+.env
+archives/private/
+experiments/assets/mazeImages/
+*.pem
+*.key
+# Private source inventory contains original participant filenames.
+SOURCE_BASELINE.json
+SOURCE_ADDITIONS.json
+MIGRATION_MANIFEST.csv
+# Preserve private originals locally. Publish only an inspected release export.
+data/*
+!data/README.md
+analysis/human/*.html
+manuscript/figure_assets/**/*.zip
+archives/legacy/
+
+# Locally restored pinned R packages
+.r-library/
+
+!data/simulations/
+data/simulations/*
+!data/simulations/README.md
+
+# Duplicate stimulus source archive
+experiments/**/Archive.zip

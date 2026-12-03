@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "selected": [
+    {
+      "path": "analysis/controls/prolific/analysis_cleaned_data.Rmd",
+      "sha256": "3d7686e940c10bfcf56100b540603b51c5c690261deb0c2ee736a48e47b50443"
+    },
+    {
+      "path": "analysis/controls/prolific/data_cleaning.Rmd",
+      "sha256": "f08d945e8008e1f88d9c1977a5d6e10c3df7572af0d67d138289278e39d8ee2d"
+    },
+    {
+      "path": "analysis/controls/prolific/preprocessing.Rmd",
+      "sha256": "fa3e738feeae8085e7e3d50114bf582ba56bdd6dc9610f5b7d16be8ce5881b52"
+    },
+    {
+      "path": "analysis/human/analysis_cleaned_data.Rmd",
+      "sha256": "724bba7f6141f9a7a1e5717c30bdb772936c758205e2c7d1fe80a117778085e1"
+    },
+    {
+      "path": "analysis/human/data_cleaning.Rmd",
+      "sha256": "8d3d7efcaf9139bb9c714bbb1a46255f0899fa79c67dc7cd0aaf7bbe2bdb8c73"
+    },
+    {
+      "path": "analysis/human/human_state_space_corrected.Rmd",
+      "sha256": "ab00a36bff7de6e57eb1652353c7c23e682ac932eaab3fc6b8d430a2a00a4950"
+    },
+    {
+      "path": "analysis/human/preprocessing.Rmd",
+      "sha256": "9849bbdcc1b234828ec237ef0b23f43c32be0153f7e9a2d7d7a5b772784e9706"
+    },
+    {
+      "path": "analysis/srn/analysis_SRN.Rmd",
+      "sha256": "1d93bd176622cc664453da06b0731d89d9f0ab2f76af7a0fad69a6ac8c62263a"
+    },
+    {
+      "path": "analysis/srn/analysis_parameter_sweeps_revised.Rmd",
+      "sha256": "7445ac1129b6069cd1b149519a8b63e6c57c48581198bf4ff7f34dc994983941"
+    },
+    {
+      "path": "analysis/srn/robustness_statistics.R",
+      "sha256": "bb7feed7113b1e5b32d01e01a9fe18be7b7931512ac77420e73f062545606476"
+    },
+    {
+      "path": "analysis/srn/state-space_SRN.Rmd",
+      "sha256": "8805588576d67c9238131f90b58c67cedb2d6ea9987a44a1079f4b4e0d45d426"
+    },
+    {
+      "path": "srn/__init__.py",
+      "sha256": "e36fcb1b0467b8a3386a4be3d77d31bc71223a6f701116bfd1ad704cc0d8e8ae"
+    },
+    {
+      "path": "srn/config.py",
+      "sha256": "973a38597d43fc93b080c7037a7469b52f15f8ab52bf2c40dd894360f06c20e5"
+    },
+    {
+      "path": "srn/metrics.py",
+      "sha256": "352633b74c6761fe490832952aa670d645f60ae9b209714baddd87dfb9e60ce5"
+    },
+    {
+      "path": "srn/model.py",
+      "sha256": "43936fd792ce977b8d21115df9364dd66e9132c5068cc907d1c4289bcc0dab61"
+    },
+    {
+      "path": "srn/param_landscape.py",
+      "sha256": "1a258ecf9c4d78ffec2284444b25a514736c76f0e36d2026d5bf38d634b9a61b"
+    },
+    {
+      "path": "srn/pipeline.py",
+      "sha256": "507258398a0956bad34eac5560591181f83f2321db6e9c510683eaf67385371b"
+    },
+    {
+      "path": "srn/plotting.py",
+      "sha256": "587f33c846f5f38f6c446e3cf2746c44f6613b05255fbec8ff3e00bff6877f1a"
+    },
+    {
+      "path": "srn/sweeps.py",
+      "sha256": "24e21f9a6e786509376144c81e557688c81f19477088db406cf5d28bf54811e1"
+    },
+    {
+      "path": "srn/training.py",
+      "sha256": "f9a6abe1e056501eacce6fbe230f65cc73016eec01155145c747c771572f014a"
+    },
+    {
+      "path": "scripts/run_parameter_landscape.py",
+      "sha256": "1dfa9383a1ad3b30c80198a3f3032a32aac80196220ab4b9dd6eac8cfc608f82"
+    }
+  ],
+  "inactive_alternatives": [],
+  "description": "Active scientific source files and SHA-256 checksums."
+}

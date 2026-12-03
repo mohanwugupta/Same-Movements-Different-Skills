@@ -1,0 +1,2541 @@
+---
+title: "mazeRT Seq Learn Rate Analysis"
+output: html_document
+date: "2022-08-14"
+---
+
+```{r setup, include=FALSE}
+library(jsonlite)
+library(tidyverse)
+library(lubridate)
+library(xtable)
+library(htmlTable)
+library(papaja)
+library(zoo)
+library(effectsize)
+library(ggpubr)
+require(RCurl)
+library(parallel)
+library(nlstools)
+library(minpack.lm)
+library(BayesFactor)
+library(gridExtra)
+library(tidyr)
+library(purrr)
+library(broom)
+library(lme4)
+library(minpack.lm)
+
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+
+# Windows
+# melodyBreakRT <- read_csv("data/human/main/cleaned/melodyBreak_clean.csv")
+# mazeBreakRT <- read_csv("data/human/main/cleaned/mazeBreak_clean.csv")
+# mazeMelodyRT <- read_csv("data/human/main/cleaned/mazeMelody_clean.csv")
+
+# MAC
+melodyBreakRT <- read_csv("data/human/main/cleaned/melodyBreak_clean.csv")
+mazeBreakRT <- read_csv("data/human/main/cleaned/mazeBreak_clean.csv")
+mazeMelodyRT <- read_csv("data/human/main/cleaned/mazeMelody_clean.csv")
+
+```
+
+```{r}
+melodyBreakRTPre <- melodyBreakRT  %>%
+  filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  group_by(new_trialNumber, sequenceNumber) %>%
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  mutate(group = as.factor("Melody")) %>%
+  ungroup() %>%
+  mutate(groups = 1:n()-1) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) 
+
+# write.csv(melodyBreakRTPre, "data/human/main/cleaned/Melody_Trial.csv")
+
+mazeBreakRTPre <- mazeBreakRT  %>%
+  filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  group_by(new_trialNumber, sequenceNumber) %>%
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  mutate(group = as.factor("Maze")) %>%
+  ungroup() %>%
+  mutate(groups = 1:n()-1) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) 
+
+# write.csv(mazeBreakRTPre, "data/human/main/cleaned/Maze_Trial.csv")
+
+mazeMelodyRTPre <- mazeMelodyRT  %>%
+  filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  mutate(group = ifelse(str_detect(trialType, "Maze"), "Maze", "Melody")) %>% 
+  #filter(sequenceNumber  > 0) %>% 
+  group_by(new_trialNumber, sequenceNumber, group, counterBalance) %>%
+  #drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, group, , counterBalance) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  #filter(prePost == "pre") %>%
+  ungroup() %>%
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) %>%  # for combining both maze melody
+    group_by(new_trialNumber, sequenceNumber, group, counterBalance) %>%
+ summarize(meanRT = mean(meanRT), sd = mean(sd), se = mean(se)) %>%
+    ungroup() %>%
+  filter(sequenceNumber != 0) %>% 
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) 
+
+# write.csv(mazeMelodyRTPre, "data/human/main/cleaned/mazeMelody_Trial.csv")
+# write.csv(mazeMelodyRTPre, "data/human/main/cleaned/mazeMelody_Trial.csv")
+```
+
+```{r All Maze Training Graphs, echo=FALSE}
+# ============================RT Plotting=======================================
+# Melody
+
+cols <- c("red", "blue", "purple", "orange", "green", "lightblue", "black")
+
+# Melody
+melodyBreakRTPre <- melodyBreakRT  %>%
+  filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  group_by(new_trialNumber, sequenceNumber) %>%
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  mutate(group = as.factor("Melody")) %>%
+  ungroup() %>%
+  mutate(groups = 1:n()-1) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) 
+
+melodyBreakRTPre$groups <- 1:nrow(melodyBreakRTPre)
+melodyBreakRTPre$grouping <- 1:nrow(melodyBreakRTPre)
+
+# all dot graph
+preGraphMelody <- rbind(melodyBreakRTPre)
+
+preGraphMelody$group <- factor(preGraphMelody$group, 
+                             levels = c("Melody"))
+# order the levels
+
+preGraphDotMelody <- preGraphMelody %>% 
+    filter(new_trialNumber <=12) %>% 
+  ggplot( aes(y = meanRT, x = grouping, fill = as.factor(new_trialNumber), color = group)) +
+  geom_point(alpha = 7/10, size=6) +
+  geom_line(size=3) +
+  geom_errorbar(aes(ymin = meanRT-se, ymax = meanRT + se), alpha = .5, color="grey") +
+  xlab("Sequence") +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +  
+  theme_minimal() + 
+  theme(legend.title = element_blank(),
+        axis.text.x = element_blank(),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(2, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34))  +
+   # geom_vline(xintercept = 120.5, color = "black", linetype = "dotted", size = 0.8) +
+  guides(fill = "none") +
+    scale_color_manual(values ="red") +
+    coord_cartesian(ylim = c(2700, 8500)) # 2000, 15000
+preGraphDotMelody
+```
+
+
+```{r, echo=FALSE}
+# melody all training plotting
+cols2 <- c("red", "blue", "purple")
+
+# melody-melody
+mazeBreakRTPre <- mazeBreakRT  %>%
+ filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  group_by(new_trialNumber, sequenceNumber) %>%
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  mutate(group = as.factor("Maze")) %>%
+  ungroup() %>%
+  filter(sequenceNumber != 0) %>% 
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) 
+mazeBreakRTPre$groups <- 1:nrow(mazeBreakRTPre)
+mazeBreakRTPre$grouping <- 1:nrow(mazeBreakRTPre)
+
+preGraphMaze <- rbind(mazeBreakRTPre)
+# all dot graph
+preGraphDotMaze <- preGraphMaze %>% 
+  filter(new_trialNumber <=12) %>% 
+  ggplot( aes(y = meanRT, x = grouping, fill = as.factor(new_trialNumber), color = group)) +
+  geom_point(alpha = 7/10, size=6) +
+  geom_line(size=3) +
+  geom_errorbar(aes(ymin = meanRT-se, ymax = meanRT + se), alpha = .5, color="grey") +
+  xlab("Sequence") +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +  
+  theme_minimal() + 
+  theme(legend.title = element_blank(),
+        axis.text.x = element_blank(),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(2, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34))  +
+   # geom_vline(xintercept = 108.5, color = "black", linetype = "dotted", size = 0.8) +
+  guides(fill = "none") +
+   scale_color_manual(values ="blue") +
+    coord_cartesian(ylim = c(2700, 8500)) # 3000, 4500
+preGraphDotMaze
+```
+
+```{r, echo=FALSE}
+cols2 <- c("red", "blue", "purple", "black")
+
+# melody-melody
+mazeMelodyRTPre <- mazeMelodyRT  %>%
+  filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  mutate(group = ifelse(str_detect(trialType, "Maze"), "Maze", "Melody")) %>% 
+  #filter(sequenceNumber  > 0) %>% 
+  group_by(new_trialNumber, sequenceNumber, group) %>%
+  #drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, group) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  #filter(prePost == "pre") %>%
+  ungroup() %>%
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) %>%  # for combining both maze melody
+    group_by(new_trialNumber, sequenceNumber) %>%
+ summarize(meanRT = mean(meanRT), sd = mean(sd), se = mean(se)) %>%
+  mutate(group = "Maze-Melody") %>%
+    ungroup() %>%
+  filter(sequenceNumber != 0) %>% 
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) 
+mazeMelodyRTPre$groups <- 1:nrow(mazeMelodyRTPre)
+mazeMelodyRTPre$grouping <- 1:nrow(mazeMelodyRTPre)
+
+preGraphMazeMelody <- rbind(mazeMelodyRTPre)
+
+# all dot graph
+preGraphDotMazeMelody <- preGraphMazeMelody %>% 
+  ggplot( aes(y = meanRT, x = grouping, fill = as.factor(new_trialNumber), color = group)) +
+  geom_point(alpha = 7/10) +
+  geom_line() +
+  geom_errorbar(aes(ymin = meanRT-se, ymax = meanRT + se), alpha = .5, color="grey") +
+  xlab("Sequence") +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +  
+  theme_minimal() + 
+  theme(legend.title = element_blank(),
+        axis.text.x = element_blank(),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(2, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34))  +
+    geom_vline(xintercept = 108.5, color = "black", linetype = "dotted", size = 0.8) +
+  guides(fill = "none") +
+   scale_color_manual(values =cols) +
+    coord_cartesian(ylim = c(2000, 8000)) # 3000, 4500
+preGraphDotMazeMelody
+```
+
+```{r, echo=FALSE}
+cols2 <- c("red", "blue")
+
+# melody-melody
+mazeMelodyRTPreAB <- mazeMelodyRT  %>%
+  filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  mutate(group = ifelse(str_detect(trialType, "Maze"), "Maze", "Melody")) %>% 
+  #filter(sequenceNumber  > 0) %>% 
+  group_by(new_trialNumber, sequenceNumber, group, counterBalance) %>%
+  #drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, group, counterBalance) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  #filter(prePost == "pre") %>%
+  ungroup()  %>% 
+  filter(sequenceNumber != 0) 
+   
+mazeMelodyRTPreAB$groups <- 1:nrow(mazeMelodyRTPreAB)
+mazeMelodyRTPreAB$grouping <- 1:nrow(mazeMelodyRTPreAB)
+
+preGraphMazeMelodyA <- mazeMelodyRTPreAB %>% 
+  filter(counterBalance == 1) %>% 
+   mutate(groups = 1:n()) %>%
+  mutate(grouping = groups)
+preGraphMazeMelodyB <- mazeMelodyRTPreAB %>% 
+  filter(counterBalance == 2) %>% 
+   mutate(groups = 1:n()) %>%
+  mutate(grouping = groups)
+
+preGraphMazeMelodyAB <- rbind(preGraphMazeMelodyA, preGraphMazeMelodyB)
+
+# all dot graph
+preGraphDotMazeMelodyA <- preGraphMazeMelodyA %>% 
+  filter(new_trialNumber <= 10) %>% 
+  ggplot( aes(y = meanRT, x = grouping, fill = as.factor(new_trialNumber), color = group, shape = as.factor(counterBalance))) +
+  geom_point(size = 6, alpha = 7/10) +
+  geom_line(size = 3) +
+  geom_errorbar(aes(ymin = meanRT-se, ymax = meanRT + se), alpha = .5, color="grey") +
+  xlab("Sequence") +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +  
+  theme_minimal() + 
+  theme(legend.title = element_blank(),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(2, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34))  +
+   # geom_vline(xintercept = 108.5, color = "black", linetype = "dotted", size = 0.8) +
+  guides(fill = "none") +
+   scale_color_manual(values =cols2) +
+    coord_cartesian(ylim = c(2000, 8500)) # 3000, 4500
+preGraphDotMazeMelodyA
+cols3 <- c("blue", "purple","red", "black")
+
+preGraphDotMazeMelodyB <- preGraphMazeMelodyB %>% 
+  ggplot( aes(y = meanRT, x = grouping, fill = as.factor(new_trialNumber), color = group, shape = as.factor(counterBalance))) +
+  geom_point(size=6, alpha = 7/10) +
+  geom_line(size=3) +
+  geom_errorbar(aes(ymin = meanRT-se, ymax = meanRT + se), alpha = .5, color="grey") +
+  xlab("Sequence") +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +  
+  theme_minimal() + 
+  theme(legend.title = element_blank(),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(2, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34))  +
+   # geom_vline(xintercept = 108.5, color = "black", linetype = "dotted", size = 0.8) +
+  guides(fill = "none") +
+   scale_color_manual(values =cols2) +
+    coord_cartesian(ylim = c(2000, 8500)) # 3000, 4500
+preGraphDotMazeMelodyB
+
+## by participant
+mazeMelodyID<- mazeMelodyRT  %>%
+  filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  mutate(group = ifelse(str_detect(trialType, "Maze"), "Maze", "Melody")) %>% 
+  #filter(sequenceNumber  > 0) %>% 
+  group_by(ID, new_trialNumber, sequenceNumber, group, counterBalance) %>%
+  #drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(ID, new_trialNumber, sequenceNumber, group, counterBalance) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  #filter(prePost == "pre") %>%
+  ungroup()  %>% 
+  filter(sequenceNumber != 0) 
+```
+
+```{r, echo = FALSE}
+
+preGraphMaze$Melody <- "Maze" 
+preGraphMelody$Melody <- "Melody"
+preGraphMazeMelody$Melody <- "Maze-Melody"
+
+lettersRT <- read_csv("data/human/controls/prolific/cleaned/letters_clean.csv")
+# lettersRT <- read_csv("data/human/controls/prolific/cleaned/letters_clean.csv")
+
+lettersRTPre <- lettersRT %>%
+  filter(!str_detect(trialType, "warmup")) %>%
+  filter(correct == 1) %>%
+  group_by(new_trialNumber, sequenceNumber) %>%
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber) %>%
+  summarize(
+    meanRT = mean(rt) * 8,
+    sd = sd(rt) * 8,
+    se = sd(rt) * 8 / sqrt(n()),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    group = "Letters",
+    groups = row_number(),
+    grouping = row_number(),
+    Melody = "No-Context"
+  ) %>%
+  filter(sequenceNumber != 0, new_trialNumber <= 15)
+
+allFTT <- bind_rows(preGraphMaze, preGraphMelody, preGraphMazeMelody, lettersRTPre) %>%
+  group_by(Melody, sequenceNumber, new_trialNumber, grouping) %>%
+  summarize(
+    meanRT = mean(meanRT),
+    sd = mean(sd),
+    se = mean(se),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    Melody = factor(
+      Melody,
+      levels = c("No-Context", "Maze", "Melody", "Maze-Melody")
+    )
+  )
+
+preGraphDotAll <- allFTT %>% 
+  filter(grouping <= 90) %>% 
+  ggplot( aes(y = meanRT, x = grouping, fill = as.factor(new_trialNumber), color = Melody)) +
+  geom_point(size = 5, alpha = 7/10) +
+  geom_line(size = 1) +
+  geom_errorbar(aes(ymin = meanRT-se, ymax = meanRT + se), alpha = .5, color="grey") +
+  xlab("Sequence") +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +  
+  theme_minimal() + 
+  theme(legend.title = element_blank(),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(2, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34),
+        legend.text  = element_text(size = 26))  +
+  #   geom_vline(xintercept = 108.5, color = "black", linetype = "dotted", size = 0.8) +
+  #   geom_vline(xintercept = 117.5, color = "black", linetype = "dashed", size = 0.8) +
+   guides(
+  fill  = "none",
+  color = guide_legend(override.aes = list(shape = 16, size = 8, alpha = 1, linewidth = 0))) +
+   scale_color_manual(values =cols3) +
+    coord_cartesian(ylim = c(2000, 8500)) # 3000, 4500
+preGraphDotAll
+
+cols3 <- c(
+  "No-Context" = "black",
+  "Maze" = "red",
+  "Melody" = "blue",
+  "Maze-Melody" = "purple"
+)
+
+preGraphDotAll2 <- allFTT %>% 
+  filter(grouping <91) %>% 
+  ggplot( aes(y = meanRT, x = grouping, fill = as.factor(new_trialNumber), color = Melody)) +
+  geom_point(size = 6, alpha = 7/10) +
+  geom_line(size = 1.5) +
+  geom_errorbar(aes(ymin = meanRT-se, ymax = meanRT + se), alpha = .5, color="grey") +
+  xlab("Sequence") +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +  
+  theme_minimal() + 
+  theme(legend.title = element_blank(),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(2, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34))  +
+  guides(fill = "none") +
+   scale_color_manual(values =cols3) +
+    coord_cartesian(ylim = c(2000, 8000)) # 3000, 4500
+preGraphDotAll2
+
+preGraphRibbon <- allFTT %>% 
+  filter(grouping < 91) %>% 
+  ggplot(
+    aes(
+      x = grouping,
+      y = meanRT,
+      color = Melody,
+      fill = Melody,
+      group = interaction(Melody, new_trialNumber)
+    )
+  ) +
+
+  # ribbon within each trial segment
+  geom_ribbon(
+    aes(
+      ymin = meanRT - se,
+      ymax = meanRT + se
+    ),
+    alpha = 0.18,
+    color = NA,
+    show.legend = FALSE
+  ) +
+
+  # line within each trial segment
+  geom_line(
+    linewidth = 1.8,
+    show.legend = FALSE
+  ) +
+
+  # points (these will define the legend)
+  geom_point(
+    size = 6,
+    alpha = 0.8,
+    show.legend = TRUE
+  ) +
+
+  xlab("Sequence") +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +
+
+  scale_color_manual(values = cols3) +
+  scale_fill_manual(values = cols3) +
+
+  coord_cartesian(ylim = c(2000, 8000)) +
+
+  theme_minimal() + 
+  theme(
+    legend.title = element_blank(),
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.line = element_line(
+      colour = "black",
+      linewidth = 2,
+      linetype = "solid"
+    ),
+    legend.key.size = unit(2, "cm"),
+    axis.text = element_text(size = 30),
+    axis.title = element_text(size = 34)
+  ) +
+
+  # make legend show points only
+  guides(
+    fill = "none",
+    color = guide_legend(
+      override.aes = list(
+        linetype = 0,
+        shape = 16,
+        size = 6,
+        linewidth = 0
+      )
+    )
+  )
+
+preGraphRibbon
+
+p0 <- preGraphDotAll2 %+% filter(allFTT, grouping < 91, Melody == "No-Context")
+
+p1 <- preGraphDotAll2 %+% filter(allFTT, grouping < 91, Melody %in% c("No-Context", "Maze"))
+
+p2 <- preGraphDotAll2 %+% filter(allFTT, grouping < 91, Melody %in% c("No-Context", "Maze", "Melody"))
+
+p3 <- preGraphDotAll2 %+% filter(allFTT, grouping < 91, Melody %in% c("No-Context", "Maze", "Melody", "Maze-Melody"))
+```
+
+```{r, echo=FALSE}
+# Checking learning amount for maze-melody at end of training
+mazeMelodyEndTraining <- mazeMelodyRT %>% 
+   filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  mutate(group = as.factor("Melody")) %>%
+  ungroup() %>%
+  mutate(groups = 1:n()-1) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) %>% 
+  filter(group == "Melody") %>% 
+  filter(new_trialNumber == 12) %>% 
+  mutate(group = "Maze-Melody") %>% 
+  select(group, sequenceNumber, meanRT, ID) %>% 
+  group_by(group, ID) %>% 
+  summarize(mean = mean(meanRT))
+
+melodyEndTraining <- melodyBreakRT  %>%
+  filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  mutate(group = as.factor("Melody")) %>%
+  ungroup() %>%
+  mutate(groups = 1:n()-1) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) %>% 
+  filter(new_trialNumber == 6) %>% 
+  mutate(group = "Melody") %>% 
+  select(group, sequenceNumber, meanRT, ID) %>% 
+  group_by(group, ID) %>% 
+  summarize(mean = mean(meanRT))
+
+endTraining <- rbind(mazeMelodyEndTraining, melodyEndTraining)
+
+preGraphBarMelodyDiff <- endTraining %>% 
+  ggplot(aes(y = mean, x = group, fill = group)) +
+  geom_bar(position = position_dodge(width = 2), 
+             stat = "summary", fun = "mean",
+             width = .8,
+             color = "black",
+             alpha = .7) +
+  stat_summary(
+    fun.data = mean_cl_normal, 
+    geom = "linerange", 
+    position = position_dodge(width = 1), 
+    width = 1,
+    size = 2
+  ) +
+    geom_jitter(binaxis='y', stackdir='center', 
+                width = 0.25,
+                 dotsize=.8, alpha = .4, show.legend = FALSE,
+                 binwidth = 90
+) +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +  
+  theme_minimal() + 
+  theme(legend.title = element_blank(),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(2, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34))  +
+    geom_vline(xintercept = 108.5, color = "black", linetype = "dotted", size = 0.8) +
+    geom_vline(xintercept = 117.5, color = "black", linetype = "dashed", size = 0.8) +
+  guides(fill = "none") +
+   scale_color_manual(values =cols2) +
+  ylim(0, 12500)
+
+
+# Maze diff
+mazeMelodyEndTraining <- mazeMelodyRT %>% 
+   filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  mutate(group = as.factor("Maze")) %>%
+  ungroup() %>%
+  mutate(groups = 1:n()-1) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) %>% 
+  filter(group == "Maze") %>% 
+  filter(new_trialNumber == 12) %>% 
+  mutate(group = "Maze-Melody") %>% 
+  select(group, sequenceNumber, meanRT, ID) %>% 
+  group_by(group, ID) %>% 
+  summarize(mean = mean(meanRT))
+
+mazeEndTraining <- mazeBreakRT  %>%
+  filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  mutate(group = as.factor("Maze")) %>%
+  ungroup() %>%
+  mutate(groups = 1:n()-1) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) %>% 
+  filter(new_trialNumber == 6) %>% 
+  mutate(group = "Maze") %>% 
+  select(group, sequenceNumber, meanRT, ID) %>% 
+  group_by(group, ID) %>% 
+  summarize(mean = mean(meanRT))
+
+endTrainingMaze <- rbind(mazeMelodyEndTraining, mazeEndTraining)
+
+preGraphBarMazeDiff <- endTrainingMaze %>% 
+  ggplot(aes(y = mean, x = group, fill = group)) +
+  geom_bar(position = position_dodge(width = 2), 
+             stat = "summary", fun = "mean",
+             width = .8,
+             color = "black",
+             alpha = .7) +
+  stat_summary(
+    fun.data = mean_cl_normal, 
+    geom = "linerange", 
+    position = position_dodge(width = 1), 
+    width = 1,
+    size = 2
+  ) +
+    geom_jitter(binaxis='y', stackdir='center', 
+                width = 0.25,
+                 dotsize=.8, alpha = .4, show.legend = FALSE,
+                 binwidth = 90
+) +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +  
+  theme_minimal() + 
+  theme(legend.title = element_blank(),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        axis.line = element_line(colour = "black", size = 2, 
+                                    linetype = "solid"),
+        legend.key.size = unit(2, 'cm'),
+        axis.text=element_text(size=30),
+        axis.title=element_text(size=34))  +
+    geom_vline(xintercept = 108.5, color = "black", linetype = "dotted", size = 0.8) +
+    geom_vline(xintercept = 117.5, color = "black", linetype = "dashed", size = 0.8) +
+  guides(fill = "none") +
+   scale_color_manual(values =cols2) +
+   ylim(0, 12500)
+```
+
+```{r, echo=FALSE}
+# fitting individual regressions to participants for each trial and then doing a one sample t-test. 
+# 
+# mazeMelodyReg <- mazeMelodyRT %>% 
+#    filter(!str_detect(trialType, "warmup")) %>% 
+#    mutate(group = ifelse(str_detect(trialType, "Maze"), "Maze", "Melody")) %>% 
+#   filter(correct == 1) %>%
+#   group_by(new_trialNumber, sequenceNumber, ID, group) %>%
+#   mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+#   # Apply the 2.5 SD cutoff
+#   filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+#   ungroup() %>%
+#   group_by(new_trialNumber, sequenceNumber, ID, group) %>%
+#   # Calculate summary statistics
+#   summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+#   ungroup() %>%
+#   filter(sequenceNumber != 0) %>% 
+#   filter(new_trialNumber <= 12) %>% 
+#   mutate(groups = 1:n()) %>%
+#   mutate(grouping = groups) 
+# 
+# slopesMazeMelody <- mazeMelodyReg %>%
+#   # for each subject and trial, collect the rows
+#   group_by(ID, new_trialNumber, group) %>%
+#   nest() %>%
+#   mutate(
+#     # fit lm(meanRT ~ sequenceNumber) in each “data” tibble
+#     model = map(data, ~ lm(meanRT ~ sequenceNumber, data = .x)),
+#     # pull out the slope coefficient (“sequenceNumber” term)
+#     slope = map_dbl(model, ~ tidy(.x) %>% 
+#                      filter(term == "sequenceNumber") %>% 
+#                      pull(estimate))
+#   ) %>%
+#   select(ID, new_trialNumber, slope, group)
+# 
+# slopesMazeMelodySummary <- slopesMazeMelody %>%
+#   group_by(new_trialNumber, group) %>%
+#   summarise(
+#     mean_slope = mean(slope, na.rm = TRUE),
+#     p_value   = t.test(slope)$p.value,
+#     n         = n()
+#   ) %>%
+#   ungroup() %>%
+#   mutate(
+#     signif  = p_value < 0.05
+#   )
+# 
+# p1 <- ggplot(slopesMazeMelodySummary, aes(x = new_trialNumber, y = mean_slope, color = group)) +
+#   geom_line() +
+#   geom_point(aes(shape = signif), size = 2) +
+#   labs(
+#     x = "Trial number",
+#     y = "Mean within‐trial RT slope (ms per sequence)",
+#     color = "p<.05"
+#   ) +
+#   theme_minimal()
+# 
+# # Maze
+# mazeBreakReg <- mazeBreakRT %>% 
+#    filter(!str_detect(trialType, "warmup")) %>% 
+#    mutate(group = "Maze") %>% 
+#   filter(correct == 1) %>%
+#   group_by(new_trialNumber, sequenceNumber, ID, group) %>%
+#   mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+#   # Apply the 2.5 SD cutoff
+#   filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+#   ungroup() %>%
+#   group_by(new_trialNumber, sequenceNumber, ID, group) %>%
+#   # Calculate summary statistics
+#   summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+#   ungroup() %>%
+#   filter(sequenceNumber != 0) %>% 
+#   filter(new_trialNumber <= 12) %>% 
+#   mutate(groups = 1:n()) %>%
+#   mutate(grouping = groups) 
+# 
+# slopesmazeBreak <- mazeBreakReg %>%
+#   # for each subject and trial, collect the rows
+#   group_by(ID, new_trialNumber, group) %>%
+#   nest() %>%
+#   mutate(
+#     # fit lm(meanRT ~ sequenceNumber) in each “data” tibble
+#     model = map(data, ~ lm(meanRT ~ sequenceNumber, data = .x)),
+#     # pull out the slope coefficient (“sequenceNumber” term)
+#     slope = map_dbl(model, ~ tidy(.x) %>% 
+#                      filter(term == "sequenceNumber") %>% 
+#                      pull(estimate))
+#   ) %>%
+#   select(ID, new_trialNumber, slope, group)
+# 
+# slopesmazeBreakSummary <- slopesmazeBreak %>%
+#   group_by(new_trialNumber, group) %>%
+#   summarise(
+#     mean_slope = mean(slope, na.rm = TRUE),
+#     p_value   = t.test(slope)$p.value,
+#     n         = n()
+#   ) %>%
+#   ungroup() %>%
+#   mutate(
+#     signif  = p_value < 0.05
+#   )
+# 
+# p2 <- ggplot(slopesmazeBreakSummary, aes(x = new_trialNumber, y = mean_slope, color = group)) +
+#   geom_line() +
+#   geom_point(aes(shape = signif), size = 2) +
+#   labs(
+#     x = "Trial number",
+#     y = "Mean within‐trial RT slope (ms per sequence)",
+#     color = "p<.05"
+#   ) +
+#   theme_minimal()
+# 
+# # melody
+# melodyBreakReg <- melodyBreakRT %>% 
+#    filter(!str_detect(trialType, "warmup")) %>% 
+#    mutate(group = "Melody") %>% 
+#   filter(correct == 1) %>%
+#   group_by(new_trialNumber, sequenceNumber, ID, group) %>%
+#   mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+#   # Apply the 2.5 SD cutoff
+#   filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+#   ungroup() %>%
+#   group_by(new_trialNumber, sequenceNumber, ID, group) %>%
+#   # Calculate summary statistics
+#   summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+#   ungroup() %>%
+#   filter(sequenceNumber != 0) %>% 
+#   filter(new_trialNumber <= 12) %>% 
+#   mutate(groups = 1:n()) %>%
+#   mutate(grouping = groups) 
+# 
+# slopesmelodyBreak <- melodyBreakReg %>%
+#   # for each subject and trial, collect the rows
+#   group_by(ID, new_trialNumber, group) %>%
+#   nest() %>%
+#   mutate(
+#     # fit lm(meanRT ~ sequenceNumber) in each “data” tibble
+#     model = map(data, ~ lm(meanRT ~ sequenceNumber, data = .x)),
+#     # pull out the slope coefficient (“sequenceNumber” term)
+#     slope = map_dbl(model, ~ tidy(.x) %>% 
+#                      filter(term == "sequenceNumber") %>% 
+#                      pull(estimate))
+#   ) %>%
+#   select(ID, new_trialNumber, slope, group)
+# 
+# slopesmelodyBreakSummary <- slopesmelodyBreak %>%
+#   group_by(new_trialNumber, group) %>%
+#   summarise(
+#     mean_slope = mean(slope, na.rm = TRUE),
+#     p_value   = t.test(slope)$p.value,
+#     n         = n()
+#   ) %>%
+#   ungroup() %>%
+#   mutate(
+#     signif  = p_value < 0.05
+#   )
+# 
+# p3 <- ggplot(slopesmelodyBreakSummary, aes(x = new_trialNumber, y = mean_slope, color = group)) +
+#   geom_line() +
+#   geom_point(aes(shape = signif), size = 2) +
+#   labs(
+#     x = "Trial number",
+#     y = "Mean within‐trial RT slope (ms per sequence)",
+#     color = "p<.05"
+#   ) +
+#   theme_minimal()
+# 
+# all_slopes <- bind_rows(
+#   slopesMazeMelodySummary %>%    mutate(condition = "Maze–Melody mixed"),
+#   slopesmazeBreakSummary   %>%   mutate(condition = "Maze only"),
+#   slopesmelodyBreakSummary %>%   mutate(condition = "Melody only")
+# )
+# 
+# # compute overall range
+# yr <- range(all_slopes$mean_slope, na.rm = TRUE)
+# pad <- diff(yr) * 0.1
+# y_limits <- c(yr[1] - pad, yr[2] + pad)
+# 
+# p4 <- ggplot(all_slopes, aes(new_trialNumber, mean_slope, color = group)) +
+#   geom_line() +
+#   geom_point(aes(shape = signif), size = 2) +
+#   facet_wrap(~ condition, ncol = 1) +
+#   scale_y_continuous(limits = y_limits) +   # <-- fixed and padded
+#   geom_hline(yintercept = 0, color = "black", size = 0.6,linetype = "dashed" ) +
+#   labs(
+#     x     = "Trial number",
+#     y     = "Mean within‐trial RT slope (ms / sequence)",
+#     color = "Group",
+#     shape = "p < .05"
+#   ) +
+#   theme_minimal()
+```
+
+```{r, echo=FALSE}
+# data for fitting model to each individual
+# Melody
+melodyBreakRTPreID <- melodyBreakRT  %>%
+  filter(str_detect(trialType, "training")) %>% 
+  filter(correct == 1) %>%
+  group_by(ID, new_trialNumber, sequenceNumber) %>%
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(ID, new_trialNumber, sequenceNumber) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  mutate(group = as.factor("Melody")) %>%
+  ungroup() %>%
+  mutate(groups = 1:n()-1) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) 
+
+mazeBreakRTPreID <- mazeBreakRT  %>%
+ filter(str_detect(trialType, "training")) %>% 
+  filter(correct == 1) %>%
+  group_by(ID, new_trialNumber, sequenceNumber) %>%
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(ID, new_trialNumber, sequenceNumber) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  mutate(group = as.factor("Maze")) %>%
+  ungroup() %>%
+  filter(sequenceNumber != 0) %>% 
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) 
+mazeBreakRTPreID$groups <- 1:nrow(mazeBreakRTPreID)
+mazeBreakRTPreID$grouping <- 1:nrow(mazeBreakRTPreID)
+
+mazeMelodyRTPreABID <- mazeMelodyRT  %>%
+  filter(str_detect(trialType, "Training")) %>% 
+  filter(correct == 1) %>%
+  mutate(group = ifelse(str_detect(trialType, "Maze"), "Maze", "Melody")) %>% 
+  #filter(sequenceNumber  > 0) %>% 
+  group_by(ID, new_trialNumber, sequenceNumber, group, counterBalance) %>%
+  #drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(ID, new_trialNumber, sequenceNumber, group, counterBalance) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  #filter(prePost == "pre") %>%
+  ungroup()  %>% 
+  filter(sequenceNumber != 0) #%>% 
+  #filter(counterBalance == "2")
+
+# write.csv(melodyBreakRTPreID, "data/human/main/cleaned/melodyID_clean.csv")
+# write.csv(mazeBreakRTPreID, "data/human/main/cleaned/mazeID_clean.csv")
+# write.csv(mazeMelodyRTPreABID, "data/human/main/cleaned/mazeMelodyID_clean.csv")
+
+# sample test
+mazeMelodyRTPreABIDtest <- mazeMelodyRTPreABID %>% 
+  select(c(ID, new_trialNumber, meanRT)) %>% 
+  mutate(group = as.factor("Maze-Melody"))
+
+mazeBreakRTPreIDtest <- mazeBreakRTPreID %>% 
+  select(c(ID, new_trialNumber, meanRT, group))
+
+melodyBreakRTPreIDtest <- melodyBreakRTPreID %>% 
+  select(c(ID, new_trialNumber, meanRT, group))
+
+test <- rbind(mazeMelodyRTPreABIDtest, mazeBreakRTPreIDtest, melodyBreakRTPreIDtest) %>% 
+  filter(new_trialNumber > 8) %>% 
+  filter(new_trialNumber <= 10)
+
+# aov(lm(test, meanRT ~ group))
+# test
+```
+
+```{r, echo=FALSE}
+library(dplyr)
+library(tidyr)
+# install.packages("mclust")
+library(mclust)
+
+# EXPLORATORY ANALYSIS
+
+mixedBreak_clean_train <- mazeMelodyRT %>%
+  filter(trialType %in% c("Maze Training","Melody Training"),
+         correct == TRUE,
+         rt >= 100, rt <= 2000)
+
+# Block-level start/end using first and last sequence in the block
+blocks <- mixedBreak_clean_train %>%
+  group_by(ID, new_trialNumber, trialType, sequenceNumber) %>%
+  summarise(rt = mean(rt), .groups="drop") %>%
+  filter(sequenceNumber %in% c(0, 9)) %>%
+  pivot_wider(names_from = sequenceNumber, values_from = rt, names_prefix="seq_") %>%
+  rename(rt_start = seq_0, rt_end = seq_9) %>%
+  mutate(context = if_else(trialType == "Maze Training", "maze", "melody")) %>%
+  arrange(ID, new_trialNumber)
+
+costs <- blocks %>%
+  group_by(ID) %>%
+  mutate(prev_ctx   = lag(context),
+         prev_end   = lag(rt_end),
+         prev2_ctx  = lag(context, 2),
+         prev2_end  = lag(rt_end, 2),
+         switch_cost = if_else(context != prev_ctx, rt_start - prev_end, NA_real_),
+         return_cost = if_else(context == prev2_ctx & context != prev_ctx,
+                               rt_start - prev2_end, NA_real_)) %>%
+  summarise(
+    transfer = mean(switch_cost, na.rm = TRUE),
+    interference = mean(return_cost, na.rm = TRUE),
+    p_interf = mean(return_cost > 0, na.rm = TRUE),
+    n_switch = sum(!is.na(switch_cost)),
+    n_return = sum(!is.na(return_cost)),
+    .groups="drop"
+  )
+
+# Mixture-model classification (2 groups)
+fit <- Mclust(costs$p_interf, G = 2)
+costs$cluster <- fit$classification
+
+# Map clusters to labels by which has higher interference probability
+cluster_means <- costs %>% group_by(cluster) %>% summarise(mu = mean(p_interf))
+hi_cluster <- cluster_means$cluster[which.max(cluster_means$mu)]
+
+costs <- costs %>%
+  mutate(type = if_else(cluster == hi_cluster, "lumper", "splitter"))
+
+```
+
+
+```{r, echo=FALE}
+mazeMelodyRTID <- mazeMelodyRT %>%   
+filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  mutate(trialType = ifelse(str_detect(trialType, "Maze"), "Maze", "Melody")) %>% 
+  #filter(sequenceNumber  > 0) %>% 
+  group_by(new_trialNumber, sequenceNumber, trialType, ID, counterBalance) %>%
+  #drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, trialType, ID, counterBalance) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  #filter(prePost == "pre") %>%
+  ungroup() %>%
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) %>%  # for combining both maze melody
+    group_by(new_trialNumber, sequenceNumber, ID, trialType,counterBalance) %>%
+ summarize(meanRT = mean(meanRT), sd = mean(sd), se = mean(se)) %>%
+  mutate(group = "Maze-Melody") %>%
+    ungroup() %>%
+  filter(sequenceNumber != 0) %>% 
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) 
+mazeMelodyRTID$groups <- 1:nrow(mazeMelodyRTID)
+mazeMelodyRTID$grouping <- 1:nrow(mazeMelodyRTID)
+
+mazeBreakRTID <- mazeBreakRT %>%   
+filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  mutate(group = ifelse(str_detect(trialType, "Maze"), "Maze", "Melody")) %>% 
+  #filter(sequenceNumber  > 0) %>% 
+  group_by(new_trialNumber, sequenceNumber, group, ID) %>%
+  #drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, group, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  #filter(prePost == "pre") %>%
+  ungroup() %>%
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) %>%  # for combining both maze melody
+    group_by(new_trialNumber, sequenceNumber, ID) %>%
+ summarize(meanRT = mean(meanRT), sd = mean(sd), se = mean(se)) %>%
+  mutate(group = "Maze") %>%
+    ungroup() %>%
+  filter(sequenceNumber != 0) %>% 
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) 
+mazeBreakRTID$groups <- 1:nrow(mazeBreakRTID)
+mazeBreakRTID$grouping <- 1:nrow(mazeBreakRTID)
+
+NoContextBreakRTID <- lettersRT %>%   
+filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  mutate(group = ifelse(str_detect(trialType, "Maze"), "Maze", "Melody")) %>% 
+  #filter(sequenceNumber  > 0) %>% 
+  group_by(new_trialNumber, sequenceNumber, group, ID) %>%
+  #drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, group, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  #filter(prePost == "pre") %>%
+  ungroup() %>%
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) %>%  # for combining both maze melody
+    group_by(new_trialNumber, sequenceNumber, ID) %>%
+ summarize(meanRT = mean(meanRT), sd = mean(sd), se = mean(se)) %>%
+  mutate(group = "No Context") %>%
+    ungroup() %>%
+  filter(sequenceNumber != 0) %>% 
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) 
+NoContextBreakRTID$groups <- 1:nrow(NoContextBreakRTID)
+NoContextBreakRTID$grouping <- 1:nrow(NoContextBreakRTID)
+
+melodyBreakRTID <- melodyBreakRT %>%   
+filter(!str_detect(trialType, "warmup")) %>% 
+  filter(correct == 1) %>%
+  mutate(group = ifelse(str_detect(trialType, "Maze"), "Maze", "Melody")) %>% 
+  #filter(sequenceNumber  > 0) %>% 
+  group_by(new_trialNumber, sequenceNumber, group, ID) %>%
+  #drop_na() %>%
+  # Compute the mean and SD for RT within each group
+  mutate(meanRT = mean(rt), sdRT = sd(rt)) %>%
+  # Apply the 2.5 SD cutoff
+  filter(rt >= meanRT - 2.5 * sdRT & rt <= meanRT + 2.5 * sdRT) %>%
+  ungroup() %>%
+  group_by(new_trialNumber, sequenceNumber, group, ID) %>%
+  # Calculate summary statistics
+  summarize(meanRT = mean(rt)*8, sd = sd(rt)*8, se = sd(rt)*8 / sqrt(n())) %>%
+  #filter(prePost == "pre") %>%
+  ungroup() %>%
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) %>% 
+  filter(sequenceNumber != 0) %>%  # for combining both maze melody
+    group_by(new_trialNumber, sequenceNumber, ID) %>%
+ summarize(meanRT = mean(meanRT), sd = mean(sd), se = mean(se)) %>%
+  mutate(group = "Melody") %>%
+    ungroup() %>%
+  filter(sequenceNumber != 0) %>% 
+  mutate(groups = 1:n()) %>%
+  mutate(grouping = groups) 
+melodyBreakRTID$groups <- 1:nrow(melodyBreakRTID)
+melodyBreakRTID$grouping <- 1:nrow(melodyBreakRTID)
+
+#allFTT <- rbind(NoContextBreakRTID, melodyBreakRTID, mazeBreakRTID, mazeMelodyRTID)
+
+# need to make sure grouping is by ID - I don't think it is rn
+# allFTT <- allFTT %>% 
+#   group_by(group, sequenceNumber, new_trialNumber, grouping, ID) %>% 
+#   filter(grouping <=90)
+#   summarize(meanRT = mean(meanRT), sd = mean(sd), se = mean(se))
+```
+
+```{r, echo=FALSE}
+# mixed effect models
+library(tidyverse)
+library(lme4)
+library(lmerTest)
+library(stringr)
+
+# =========================================================
+# 1) Preprocessing function
+# =========================================================
+
+prep_acq_data <- function(df, condition_label) {
+  df %>%
+    filter(str_detect(str_to_lower(trialType), "training")) %>%
+    filter(correct == 1) %>%
+    group_by(ID, new_trialNumber, sequenceNumber) %>%
+    mutate(
+      meanRT_raw = mean(rt, na.rm = TRUE),
+      sdRT_raw   = sd(rt, na.rm = TRUE)
+    ) %>%
+    filter(
+      is.na(sdRT_raw) |
+        (rt >= meanRT_raw - 2.5 * sdRT_raw & rt <= meanRT_raw + 2.5 * sdRT_raw)
+    ) %>%
+    ungroup() %>%
+    group_by(ID, new_trialNumber, sequenceNumber) %>%
+    summarize(
+      meanRT = mean(rt, na.rm = TRUE) * 8,
+      .groups = "drop"
+    ) %>%
+    filter(sequenceNumber != 0) %>%
+    mutate(condition = condition_label)
+}
+
+# =========================================================
+# 2) Preprocess each dataset
+# =========================================================
+
+maze_acq <- prep_acq_data(mazeBreakRT, "Maze")
+melody_acq <- prep_acq_data(melodyBreakRT, "Melody")
+maze_melody_acq <- prep_acq_data(mazeMelodyRT, "Maze-Melody")
+letters_acq <- prep_acq_data(lettersRT, "NoContext")
+
+# =========================================================
+# 3) Combine into one acquisition dataframe
+# =========================================================
+
+acq_df <- bind_rows(
+  letters_acq,
+  maze_acq,
+  melody_acq,
+  maze_melody_acq
+) %>%
+  group_by(ID, condition) %>%
+  arrange(new_trialNumber, sequenceNumber, .by_group = TRUE) %>%
+  mutate(
+    practice = row_number(),
+    practice0 = practice - min(practice)
+  ) %>%
+  ungroup() %>%
+  mutate(
+    condition = factor(
+      condition,
+      levels = c("NoContext", "Maze", "Melody", "Maze-Melody")
+    ),
+    logRT = log(meanRT)
+  )
+
+# =========================================================
+# 4) Main omnibus test:
+#    Is Maze-Melody slower on average than the other groups?
+# =========================================================
+
+acq_df2 <- acq_df %>%
+  filter(new_trialNumber <=10) %>% 
+  mutate(
+    practice_c = as.numeric(scale(practice0, center = TRUE, scale = TRUE)),
+    group2 = if_else(condition == "Maze-Melody", "Maze-Melody", "Other"),
+    group2 = factor(group2, levels = c("Other", "Maze-Melody"))
+  )
+
+m_acq_omnibus <- lmer(
+  logRT ~ practice_c * group2 + (1 | ID),
+  data = acq_df2,
+  REML = FALSE
+)
+
+summary(m_acq_omnibus)
+anova(m_acq_omnibus)
+
+# =========================================================
+# 5) Are the single-context groups different from NoContext?
+# =========================================================
+
+single_context_vs_nocontext_df <- acq_df %>%
+  filter(new_trialNumber <= 10) %>% 
+  filter(condition %in% c("NoContext", "Maze", "Melody")) %>%
+  mutate(
+    condition = factor(condition, levels = c("NoContext", "Maze", "Melody"))
+  )
+
+m_single_vs_nocontext <- lmer(
+  logRT ~ practice0 * condition + (1 | ID),
+  data = single_context_vs_nocontext_df,
+  REML = FALSE
+)
+
+summary(m_single_vs_nocontext)
+anova(m_single_vs_nocontext)
+```
+
+```{r, echo=FALSE}
+
+
+# =========================================================
+# Error analysis
+# Errors = incorrect keypresses per completed sequence
+# =========================================================
+
+prep_errors <- function(df, condition_label) {
+  
+  df %>%
+    filter(!str_detect(str_to_lower(trialType), "warmup")) %>%
+    mutate(
+      condition = condition_label,
+      phase = case_when(
+        str_detect(str_to_lower(trialType), "training") ~ "Training",
+        str_detect(str_to_lower(trialType), "test|retention|post") ~ "Test",
+        TRUE ~ NA_character_
+      ),
+      correct_num = if_else(
+        as.character(correct) %in% c("1", "TRUE", "true"),
+        1,
+        0
+      )
+    ) %>%
+    filter(!is.na(phase))
+}
+
+human_errors_raw <- bind_rows(
+  prep_errors(lettersRT,     "NoContext"),
+  prep_errors(mazeBreakRT,   "Maze"),
+  prep_errors(melodyBreakRT, "Melody"),
+  prep_errors(mazeMelodyRT,  "Maze-Melody")
+) %>%
+  mutate(
+    condition = factor(
+      condition,
+      levels = c("NoContext", "Maze", "Melody", "Maze-Melody")
+    )
+  )
+
+# ---------------------------------------------------------
+# Sequence-level errors
+# ---------------------------------------------------------
+# This mirrors the older FTT code:
+# length(keyCorrect) - sum(keyCorrect)
+# Here: n() - sum(correct_num)
+
+human_errors_seq <- human_errors_raw %>%
+  group_by(ID, condition, phase, new_trialNumber, sequenceNumber) %>%
+  summarise(
+    errorAvg = n() - sum(correct_num, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  filter(sequenceNumber != 0)
+
+# ---------------------------------------------------------
+# Participant-level mean errors
+# ---------------------------------------------------------
+
+human_errors_id <- human_errors_seq %>%
+  group_by(ID, condition, phase) %>%
+  summarise(
+    meanErrorRate = mean(errorAvg, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# ---------------------------------------------------------
+# Group means for reporting
+# ---------------------------------------------------------
+
+error_means <- human_errors_id %>%
+  group_by(phase, condition) %>%
+  summarise(
+    mean_error = mean(meanErrorRate, na.rm = TRUE),
+    sd_error   = sd(meanErrorRate, na.rm = TRUE),
+    n          = n(),
+    .groups = "drop"
+  )
+
+error_means
+
+# =========================================================
+# Training errors: omnibus group test
+# =========================================================
+
+training_errors <- human_errors_id %>%
+  filter(phase == "Training")
+
+training_error_aov <- aov(
+  meanErrorRate ~ condition,
+  data = training_errors
+)
+
+summary(training_error_aov)
+
+eta_squared(
+  training_error_aov,
+  partial = TRUE,
+  generalized = FALSE
+)
+
+# =========================================================
+# Training errors: pairwise tests for reporting
+# =========================================================
+
+training_pairwise <- combn(levels(training_errors$condition), 2, simplify = FALSE) %>%
+  map_df(function(groups_i) {
+    
+    dat_i <- training_errors %>%
+      filter(condition %in% groups_i) %>%
+      droplevels()
+    
+    t_i <- t.test(
+      meanErrorRate ~ condition,
+      data = dat_i,
+      var.equal = TRUE
+      )
+    
+    d_i <- cohens_d(
+      meanErrorRate ~ condition,
+      data = dat_i,
+      pooled_sd = TRUE
+    )
+    
+    tibble(
+      phase = "Training",
+      group_1 = groups_i[1],
+      group_2 = groups_i[2],
+      mean_1 = mean(dat_i$meanErrorRate[dat_i$condition == groups_i[1]], na.rm = TRUE),
+      mean_2 = mean(dat_i$meanErrorRate[dat_i$condition == groups_i[2]], na.rm = TRUE),
+      t = unname(t_i$statistic),
+      df = unname(t_i$parameter),
+      p = t_i$p.value,
+      d = d_i$Cohens_d
+    )
+  })
+
+training_pairwise
+
+# =========================================================
+# Test errors, if test trials exist
+# =========================================================
+
+test_errors <- human_errors_id %>%
+  filter(phase == "Test")
+
+if (nrow(test_errors) > 0) {
+  
+  test_error_aov <- aov(
+    meanErrorRate ~ condition,
+    data = test_errors
+  )
+  
+  print(summary(test_error_aov))
+  
+  print(
+    eta_squared(
+      test_error_aov,
+      partial = TRUE,
+      generalized = FALSE
+    )
+  )
+  
+  test_pairwise <- combn(levels(droplevels(test_errors$condition)), 2, simplify = FALSE) %>%
+    map_df(function(groups_i) {
+      
+      dat_i <- test_errors %>%
+        filter(condition %in% groups_i) %>%
+        droplevels()
+      
+      t_i <- t.test(
+        meanErrorRate ~ condition,
+        data = dat_i,
+        var.equal = TRUE
+      )
+      
+      d_i <- cohens_d(
+        meanErrorRate ~ condition,
+        data = dat_i,
+        pooled_sd = TRUE
+      )
+      
+      tibble(
+        phase = "Test",
+        group_1 = groups_i[1],
+        group_2 = groups_i[2],
+        mean_1 = mean(dat_i$meanErrorRate[dat_i$condition == groups_i[1]], na.rm = TRUE),
+        mean_2 = mean(dat_i$meanErrorRate[dat_i$condition == groups_i[2]], na.rm = TRUE),
+        t = unname(t_i$statistic),
+        df = unname(t_i$parameter),
+        p = t_i$p.value,
+        d = d_i$Cohens_d
+      )
+    })
+  
+  print(test_pairwise)
+}
+
+# =========================================================
+# Human error plot
+# =========================================================
+
+cols <- c(
+  "NoContext" = "black",
+  "Maze" = "red",
+  "Melody" = "blue",
+  "Maze-Melody" = "purple"
+)
+
+# ---------------------------------------------------------
+# Summary with 95% CI
+# ---------------------------------------------------------
+
+error_sum_ci <- human_errors_id %>%
+  group_by(phase, condition) %>%
+  summarise(
+    mean = mean(meanErrorRate, na.rm = TRUE),
+    sd = sd(meanErrorRate, na.rm = TRUE),
+    n = sum(!is.na(meanErrorRate)),
+    se = sd / sqrt(n),
+    tcrit = qt(0.975, df = n - 1),
+    ci_lo = mean - tcrit * se,
+    ci_hi = mean + tcrit * se,
+    .groups = "drop"
+  )
+
+error_ymax <- max(
+  c(error_sum_ci$ci_hi, human_errors_id$meanErrorRate),
+  na.rm = TRUE
+) * 1.10
+
+# ---------------------------------------------------------
+# Theme
+# ---------------------------------------------------------
+
+human_error_theme <- theme_minimal() +
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.line = element_line(
+      colour = "black",
+      linewidth = 2,
+      linetype = "solid"
+    ),
+    legend.position = "none",
+    axis.text = element_text(size = 30),
+    axis.text.x = element_text(angle = 25, hjust = 1),
+    axis.title = element_text(size = 34),
+    strip.text = element_text(size = 30, face = "bold"),
+    plot.title = element_text(size = 34, face = "bold", hjust = 0.5)
+  )
+
+# ---------------------------------------------------------
+# Plot: Training and Test, faceted
+# ---------------------------------------------------------
+# =========================================================
+# Training-only human error plot
+# =========================================================
+
+training_error_sum_ci <- error_sum_ci %>%
+  filter(phase == "Training")
+
+training_errors_id <- human_errors_id %>%
+  filter(phase == "Training")
+
+training_error_ymax <- max(
+  c(training_error_sum_ci$ci_hi, training_errors_id$meanErrorRate),
+  na.rm = TRUE
+) * 1.10
+
+human_training_error_plot <- ggplot(
+  training_error_sum_ci,
+  aes(x = condition, y = mean, fill = condition, color = condition)
+) +
+  geom_col(
+    width = 0.7,
+    alpha = 0.75
+  ) +
+  geom_linerange(
+    aes(ymin = ci_lo, ymax = ci_hi),
+    color = "black",
+    linewidth = 3
+  ) +
+  geom_point(
+    data = training_errors_id,
+    aes(x = condition, y = meanErrorRate),
+    position = position_jitter(width = 0.10, height = 0),
+    alpha = 0.45,
+    size = 3,
+    inherit.aes = FALSE
+  ) +
+  scale_fill_manual(values = cols, drop = FALSE) +
+  scale_color_manual(values = cols, drop = FALSE) +
+  coord_cartesian(ylim = c(0, training_error_ymax)) +
+  labs(
+    x = NULL,
+    y = "Errors per Sequence"
+  ) +
+  human_error_theme +
+  theme(
+    legend.position = "right",
+    legend.title = element_blank(),
+    legend.text = element_text(size = 24),
+    legend.key.size = unit(1.2, "cm"),
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank(),
+  axis.title.x = element_blank())
+
+human_training_error_plot
+
+```
+
+```{r, echo=FALSE}
+seq_length <- 8
+
+cols <- c(
+  "NoContext" = "black",
+  "Maze" = "red",
+  "Melody" = "blue",
+  "Maze-Melody" = "purple"
+)
+
+# =========================================================
+# Helper: prepare plotting dataframe
+# =========================================================
+
+prep_first_seq_plot_df <- function(df, condition_label) {
+  
+  out <- df %>%
+    filter(new_trialNumber <=12) %>% 
+    filter(str_detect(str_to_lower(trialType), "training")) %>%
+    filter(!str_detect(str_to_lower(trialType), "warmup")) %>%
+    filter(correct == 1) %>%
+    mutate(logRT = log10(rt)) %>%
+    group_by(ID, new_trialNumber, sequenceNumber) %>%
+    summarise(
+      logMean = mean(logRT, na.rm = TRUE),
+      .groups = "drop"
+    ) %>%
+    mutate(mean = 10^logMean) %>%
+    group_by(new_trialNumber, sequenceNumber) %>%
+    summarise(
+      meanRT = mean(mean, na.rm = TRUE) * seq_length,
+      sd = sd(mean, na.rm = TRUE) * seq_length,
+      countComp = n(),
+      se = sd / sqrt(countComp),
+      .groups = "drop"
+    ) %>%
+    arrange(new_trialNumber, sequenceNumber) %>%
+    mutate(
+      group = condition_label,
+      zeroedTrial = as.factor(new_trialNumber - min(new_trialNumber)),
+      fillCol = case_when(
+        sequenceNumber == 0 ~ "First",
+        sequenceNumber > 0  ~ "Later"
+      )
+    )
+  
+  # Create a common x-position across all conditions
+  n_seq_per_trial <- length(sort(unique(out$sequenceNumber)))
+  
+  out <- out %>%
+    mutate(
+      grouping = (new_trialNumber - min(new_trialNumber)) * n_seq_per_trial + sequenceNumber + 1
+    )
+  
+  out
+}
+
+# =========================================================
+# Build combined dataframe
+# =========================================================
+
+preGraphAll <- bind_rows(
+  prep_first_seq_plot_df(lettersRT, "NoContext"),
+  prep_first_seq_plot_df(mazeBreakRT, "Maze"),
+  prep_first_seq_plot_df(melodyBreakRT, "Melody"),
+  prep_first_seq_plot_df(mazeMelodyRT, "Maze-Melody")
+) %>%
+  mutate(
+    group = factor(
+      group,
+      levels = c("NoContext", "Maze", "Melody", "Maze-Melody")
+    )
+  )
+
+# y-axis limits
+y_min <- floor(min(preGraphAll$meanRT, na.rm = TRUE) / 100) * 100
+y_max <- ceiling(max(preGraphAll$meanRT, na.rm = TRUE) / 100) * 100
+
+# trial boundaries for dotted vertical lines
+trial_boundaries <- preGraphAll %>%
+  distinct(new_trialNumber, grouping) %>%
+  group_by(new_trialNumber) %>%
+  summarise(max_x = max(grouping), .groups = "drop") %>%
+  pull(max_x) + 0.5
+
+# remove final trailing line if desired
+trial_boundaries <- trial_boundaries[-length(trial_boundaries)]
+
+# =========================================================
+# One combined plot
+# =========================================================
+
+preGraphDotAllFirstSeq <- preGraphAll %>%
+  filter(grouping <= 90) %>% 
+  ggplot(
+    aes(
+      y = meanRT,
+      x = grouping,
+      color = group,
+      group = interaction(group, new_trialNumber)
+    )
+  ) +
+  geom_point(
+    aes(shape = fillCol, size = fillCol, alpha = fillCol)
+  ) +
+  geom_line(size = 3,
+    show.legend = FALSE) +
+  # geom_errorbar(
+  #   aes(ymin = meanRT - se, ymax = meanRT + se),
+  #   alpha = .55,
+  #   color = "grey"
+  # ) +
+  scale_shape_manual(values = c("First" = 16, "Later" = 16)) +
+  scale_size_manual(values = c("First" = 12, "Later" = 8.5)) +
+  scale_alpha_manual(values = c("First" = 0.95, "Later" = 0.70)) +
+  scale_color_manual(values = cols) +
+  coord_cartesian(ylim = c(y_min, y_max)) +
+  xlab("Sequence") +
+  ylab("Sequence RT (ms)") +
+  ggtitle("") +
+  theme_minimal() +
+  theme(
+    legend.title = element_blank(),
+    text = element_text(size = 24),
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.line = element_line(
+      colour = "black",
+      size = 2,
+      linetype = "solid"
+    ),
+    legend.key.size = unit(1.5, "cm"),
+    axis.text = element_text(size = 24)
+  ) +
+  guides(
+  fill = "none",
+  shape = "none",
+  size = "none",
+  alpha = "none",
+  color = guide_legend(
+    override.aes = list(
+      shape = 16,
+      size = 6,
+      alpha = 1,
+      linetype = 0
+    )
+  )
+)
+
+preGraphDotAllFirstSeq
+
+# =========================================================
+# First-sequence cost inferential tests
+# Sequence 0 = first sequence
+# Cost = Seq 0 RT - Seq 1 RT
+# =========================================================
+
+seq_length <- 8
+first_seq  <- 0
+second_seq <- 1
+
+# =========================================================
+# Helper: prepare participant/trial-level Seq 0 and Seq 1 RTs
+# =========================================================
+
+prep_first_seq_anova_df <- function(df, condition_label) {
+  
+  df %>%
+    filter(str_detect(str_to_lower(trialType), "training")) %>%
+    filter(!str_detect(str_to_lower(trialType), "warmup")) %>%
+    filter(correct == 1) %>%
+    filter(sequenceNumber %in% c(first_seq, second_seq)) %>%
+    mutate(
+      condition = condition_label,
+      participant_id = paste(condition_label, ID, sep = "_"),
+      logRT = log10(rt)
+    ) %>%
+    group_by(participant_id, ID, condition, new_trialNumber, sequenceNumber) %>%
+    summarise(
+      logMean = mean(logRT, na.rm = TRUE),
+      .groups = "drop"
+    ) %>%
+    mutate(
+      meanRT = (10^logMean) * seq_length,
+      seq_position = case_when(
+        sequenceNumber == first_seq  ~ "Seq0",
+        sequenceNumber == second_seq ~ "Seq1"
+      )
+    )
+}
+
+# =========================================================
+# Combine groups
+# =========================================================
+
+seq01_trial <- bind_rows(
+  prep_first_seq_anova_df(lettersRT,     "NoContext"),
+  prep_first_seq_anova_df(mazeBreakRT,   "Maze"),
+  prep_first_seq_anova_df(melodyBreakRT, "Melody"),
+  prep_first_seq_anova_df(mazeMelodyRT,  "Maze-Melody")
+) %>%
+  mutate(
+    condition = factor(
+      condition,
+      levels = c("NoContext", "Maze", "Melody", "Maze-Melody")
+    ),
+    seq_position = factor(seq_position, levels = c("Seq1", "Seq0"))
+  )
+
+# =========================================================
+# Participant-level Seq 0 and Seq 1 means
+# =========================================================
+
+seq01_id <- seq01_trial %>%
+  group_by(participant_id, ID, condition, seq_position) %>%
+  summarise(
+    meanRT = mean(meanRT, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# Means for reporting
+seq01_means <- seq01_id %>%
+  ungroup() %>%
+  group_by(seq_position) %>%
+  summarise(
+    meanRT = mean(meanRT, na.rm = TRUE),
+    sdRT = sd(meanRT, na.rm = TRUE),
+    n = n(),
+    .groups = "drop"
+  )
+
+seq01_means
+
+# =========================================================
+# 1. General first-sequence effect
+# Repeated-measures ANOVA: Seq0 vs Seq1
+# =========================================================
+
+first_sequence_general_aov <- aov(
+  meanRT ~ seq_position + Error(participant_id / seq_position),
+  data = seq01_id
+)
+
+summary(first_sequence_general_aov)
+
+eta_squared(
+  first_sequence_general_aov,
+  generalized = TRUE
+)
+
+# Directional summary and Cohen's d
+first_sequence_general_wide <- seq01_id %>%
+  select(participant_id, seq_position, meanRT) %>%
+  pivot_wider(
+    names_from = seq_position,
+    values_from = meanRT
+  ) %>%
+  mutate(first_seq_cost = Seq0 - Seq1)
+
+first_sequence_general_t <- t.test(
+  first_sequence_general_wide$first_seq_cost,
+  mu = 0
+)
+
+first_sequence_general_t
+
+cohens_d(
+  first_sequence_general_wide$first_seq_cost,
+  mu = 0
+)
+
+# =========================================================
+# 2. Participant-level first-sequence cost
+# Cost = Seq0 - Seq1
+# =========================================================
+
+first_seq_cost_id <- seq01_id %>%
+  select(participant_id, ID, condition, seq_position, meanRT) %>%
+  pivot_wider(
+    names_from = seq_position,
+    values_from = meanRT
+  ) %>%
+  mutate(
+    first_seq_cost = Seq0 - Seq1,
+    context_group = case_when(
+      condition %in% c("NoContext", "Maze", "Melody") ~ "Comparison",
+      condition == "Maze-Melody" ~ "Two-context"
+    ),
+    context_group = factor(
+      context_group,
+      levels = c("Comparison", "Two-context")
+    )
+  )
+
+# =========================================================
+# Means for reporting
+# =========================================================
+
+first_seq_cost_means_condition <- first_seq_cost_id %>%
+  group_by(condition) %>%
+  summarise(
+    mean_cost = mean(first_seq_cost, na.rm = TRUE),
+    sd_cost = sd(first_seq_cost, na.rm = TRUE),
+    n = n(),
+    .groups = "drop"
+  )
+
+first_seq_cost_means_condition
+
+first_seq_cost_means_context <- first_seq_cost_id %>%
+  group_by(context_group) %>%
+  summarise(
+    mean_cost = mean(first_seq_cost, na.rm = TRUE),
+    sd_cost = sd(first_seq_cost, na.rm = TRUE),
+    n = n(),
+    .groups = "drop"
+  )
+
+first_seq_cost_means_context
+
+# =========================================================
+# 3. Main group comparison:
+# Comparison groups vs Two-context
+# Comparison = NoContext + Maze + Melody
+# Two-context = Maze-Melody
+# =========================================================
+
+first_seq_cost_context_aov <- aov(
+  first_seq_cost ~ context_group,
+  data = first_seq_cost_id
+)
+
+summary(first_seq_cost_context_aov)
+
+eta_squared(
+  first_seq_cost_context_aov,
+  partial = TRUE,
+  generalized = FALSE
+)
+
+# Optional t-test for direction and Cohen's d
+first_seq_cost_context_t <- t.test(
+  first_seq_cost ~ context_group,
+  data = first_seq_cost_id,
+  var.equal = TRUE
+)
+
+first_seq_cost_context_t
+
+cohens_d(
+  first_seq_cost ~ context_group,
+  data = first_seq_cost_id,
+  pooled_sd = TRUE
+)
+
+# =========================================================
+# 4. Full condition ANOVA:
+# NoContext vs Maze vs Melody vs Maze-Melody
+# =========================================================
+
+first_seq_cost_condition_aov <- aov(
+  first_seq_cost ~ condition,
+  data = first_seq_cost_id
+)
+
+summary(first_seq_cost_condition_aov)
+
+eta_squared(
+  first_seq_cost_condition_aov,
+  partial = TRUE,
+  generalized = FALSE
+)
+
+pairwise.t.test(
+  first_seq_cost_id$first_seq_cost,
+  first_seq_cost_id$condition,
+  p.adjust.method = "holm",
+  pool.sd = TRUE
+)
+
+```
+
+```{r ordering-effect-analysis, echo=FALSE, warning=FALSE, message=FALSE}
+# =========================================================
+# Ordering effect analysis
+# Question:
+# Does starting with Maze vs Melody change which context is slower?
+# =========================================================
+
+# =========================================================
+# 1. Prepare Maze-Melody training data
+# =========================================================
+# This derives start order from each participant's first observed
+# Maze/Melody training trial, rather than assuming a counterBalance mapping.
+
+maze_melody_order_raw <- mazeMelodyRT %>%
+    filter(new_trialNumber <= 12) %>% 
+  filter(!str_detect(str_to_lower(trialType), "warmup")) %>%
+  filter(str_detect(str_to_lower(trialType), "training")) %>%
+  filter(str_detect(trialType, "Maze") | str_detect(trialType, "Melody")) %>%
+  mutate(
+    context = case_when(
+      str_detect(trialType, "Maze") ~ "Maze",
+      str_detect(trialType, "Melody") ~ "Melody"
+    ),
+    participant_id = paste("Maze-Melody", ID, sep = "_")
+  )
+
+# Derive start order from first Maze/Melody training trial
+start_order_df <- maze_melody_order_raw %>%
+  arrange(participant_id, new_trialNumber) %>%
+  group_by(participant_id) %>%
+  summarise(
+    start_context = first(context),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    startOrder = case_when(
+      start_context == "Maze" ~ "Maze-first",
+      start_context == "Melody" ~ "Melody-first"
+    ),
+    startOrder = factor(startOrder, levels = c("Melody-first", "Maze-first"))
+  )
+
+
+# =========================================================
+# 2. RT preprocessing
+# =========================================================
+# Same logic as the rest of the script:
+# correct trials only, 2.5 SD trimming, sequence-level RT.
+
+maze_melody_order_seq <- maze_melody_order_raw %>%
+    filter(new_trialNumber <= 12) %>% 
+  filter(correct == 1) %>%
+  group_by(participant_id, ID, context, new_trialNumber, sequenceNumber) %>%
+  mutate(
+    meanRT_raw = mean(rt, na.rm = TRUE),
+    sdRT_raw = sd(rt, na.rm = TRUE)
+  ) %>%
+  filter(
+    is.na(sdRT_raw) |
+      (rt >= meanRT_raw - 2.5 * sdRT_raw &
+         rt <= meanRT_raw + 2.5 * sdRT_raw)
+  ) %>%
+  ungroup() %>%
+  group_by(participant_id, ID, context, new_trialNumber, sequenceNumber) %>%
+  summarise(
+    meanRT = mean(rt, na.rm = TRUE) * seq_length,
+    .groups = "drop"
+  ) %>%
+  filter(sequenceNumber != 0) %>%
+  left_join(start_order_df, by = "participant_id") %>%
+  mutate(
+    context = factor(context, levels = c("Melody", "Maze"))
+  )
+
+# =========================================================
+# 3. Participant-level context means
+# =========================================================
+
+maze_melody_order_id <- maze_melody_order_seq %>%
+  group_by(participant_id, ID, startOrder, context) %>%
+  summarise(
+    meanRT = mean(meanRT, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# Means for reporting
+ordering_context_means <- maze_melody_order_id %>%
+  group_by(startOrder, context) %>%
+  summarise(
+    meanRT = mean(meanRT, na.rm = TRUE),
+    sdRT = sd(meanRT, na.rm = TRUE),
+    n = n(),
+    .groups = "drop"
+  )
+
+ordering_context_means
+
+# =========================================================
+# 4. Main repeated-measures ANOVA
+# Does the context effect depend on starting order?
+# =========================================================
+
+ordering_rm_aov <- aov(
+  meanRT ~ startOrder * context + Error(participant_id / context),
+  data = maze_melody_order_id
+)
+
+summary(ordering_rm_aov)
+
+eta_squared(
+  ordering_rm_aov,
+  generalized = TRUE
+)
+
+# =========================================================
+# 5. Difference-score version
+# Maze-minus-Melody RT by start order
+# =========================================================
+# Positive values mean Maze was slower than Melody.
+# Negative values mean Melody was slower than Maze.
+
+ordering_diff_id <- maze_melody_order_id %>%
+  select(participant_id, ID, startOrder, context, meanRT) %>%
+  pivot_wider(
+    names_from = context,
+    values_from = meanRT
+  ) %>%
+  mutate(
+    maze_minus_melody = Maze - Melody
+  )
+
+ordering_diff_means <- ordering_diff_id %>%
+  group_by(startOrder) %>%
+  summarise(
+    mean_diff = mean(maze_minus_melody, na.rm = TRUE),
+    sd_diff = sd(maze_minus_melody, na.rm = TRUE),
+    n = n(),
+    .groups = "drop"
+  )
+
+ordering_diff_means
+
+ordering_diff_aov <- aov(
+  maze_minus_melody ~ startOrder,
+  data = ordering_diff_id
+)
+
+summary(ordering_diff_aov)
+
+eta_squared(
+  ordering_diff_aov,
+  partial = TRUE,
+  generalized = FALSE
+)
+
+# Optional t-test / Cohen's d for easier reporting
+ordering_diff_t <- t.test(
+  maze_minus_melody ~ startOrder,
+  data = ordering_diff_id,
+  var.equal = TRUE
+)
+
+ordering_diff_t
+
+cohens_d(
+  maze_minus_melody ~ startOrder,
+  data = ordering_diff_id,
+  pooled_sd = TRUE
+)
+
+# =========================================================
+# 6. Plot the ordering effect
+# =========================================================
+# =========================================================
+# Maze-Melody group only: ordering / counterbalance effect
+# Outcome: Maze RT - Melody RT
+# =========================================================
+
+ordering_diff_ci <- ordering_diff_id %>%
+  group_by(startOrder) %>%
+  summarise(
+    mean = mean(maze_minus_melody, na.rm = TRUE),
+    sd = sd(maze_minus_melody, na.rm = TRUE),
+    n = sum(!is.na(maze_minus_melody)),
+    se = sd / sqrt(n),
+    tcrit = qt(0.975, df = n - 1),
+    ci_lo = mean - tcrit * se,
+    ci_hi = mean + tcrit * se,
+    .groups = "drop"
+  )
+
+ordering_diff_ylim <- range(
+  c(
+    ordering_diff_ci$ci_lo,
+    ordering_diff_ci$ci_hi,
+    ordering_diff_id$maze_minus_melody,
+    0
+  ),
+  na.rm = TRUE
+)
+
+ordering_diff_ylim <- ordering_diff_ylim * 1.10
+
+ordering_theme <- theme_minimal() +
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.line = element_line(
+      colour = "black",
+      linewidth = 2,
+      linetype = "solid"
+    ),
+    legend.position = "none",
+    axis.text = element_text(size = 30),
+    axis.text.x = element_text(angle = 0, hjust = 0.5),
+    axis.title = element_text(size = 34),
+    plot.title = element_text(size = 34, face = "bold", hjust = 0.5)
+  )
+
+ordering_effect_plot <- ggplot(
+  ordering_diff_ci,
+  aes(x = startOrder, y = mean)
+) +
+  geom_hline(
+    yintercept = 0,
+    linewidth = 1.2,
+    linetype = "dashed",
+    color = "black",
+    alpha = 0.6
+  ) +
+  geom_col(
+    width = 0.7,
+    fill = "purple",
+    color = "black",
+    alpha = 0.75,
+    linewidth = 0.6
+  ) +
+  geom_linerange(
+    aes(ymin = ci_lo, ymax = ci_hi),
+    color = "black",
+    linewidth = 1.5
+  ) +
+  geom_point(
+    data = ordering_diff_id,
+    aes(x = startOrder, y = maze_minus_melody),
+    position = position_jitter(width = 0.10, height = 0),
+    alpha = 0.6,
+    size = 4,
+    inherit.aes = FALSE
+  ) +
+  coord_cartesian(ylim = ordering_diff_ylim) +
+  labs(
+    x = NULL,
+    y = "Maze - Melody RT (ms)"
+  ) +
+  ordering_theme
+
+ordering_effect_plot
+```
+
+```{r, echo=FALSE}
+# transition cost
+
+prep_transition_data <- function(df, condition_label) {
+
+  # Same basic RT preprocessing used in analysis_cleaned_data.Rmd
+  seq_df <- df %>%
+    filter(str_detect(str_to_lower(trialType), "training")) %>%
+    filter(correct == 1) %>%
+    filter(!is.na(ID)) %>%
+    group_by(ID, new_trialNumber, sequenceNumber) %>%
+    mutate(
+      meanRT_raw = mean(rt, na.rm = TRUE),
+      sdRT_raw   = sd(rt, na.rm = TRUE)
+    ) %>%
+    filter(
+      rt >= meanRT_raw - 2.5 * sdRT_raw &
+      rt <= meanRT_raw + 2.5 * sdRT_raw
+    ) %>%
+    ungroup() %>%
+    group_by(ID, new_trialNumber, sequenceNumber) %>%
+    summarise(
+      meanRT = mean(rt, na.rm = TRUE) * 8,
+      .groups = "drop"
+    ) %>%
+    # Sequence 0 is the warm-up sequence
+    filter(sequenceNumber != 0) %>%
+    mutate(condition = condition_label)
+
+  # Put each participant's training trials in chronological order.
+  # Retain the first 12 ordinary training trials, excluding later
+  # post-rest/test training records.
+  seq_df <- seq_df %>%
+    group_by(ID) %>%
+    mutate(
+      trial_pos = match(
+        new_trialNumber,
+        sort(unique(new_trialNumber))[1:min(12, n_distinct(new_trialNumber))]
+      )
+    ) %>%
+    filter(!is.na(trial_pos), trial_pos <= 12) %>%
+    ungroup()
+
+  # Extract Seq 1 and Seq 9 from each trial
+  boundary_df <- seq_df %>%
+    filter(sequenceNumber %in% c(1, 9)) %>%
+    select(ID, condition, trial_pos, sequenceNumber, meanRT) %>%
+    pivot_wider(
+      names_from = sequenceNumber,
+      values_from = meanRT,
+      names_prefix = "seq"
+    ) %>%
+    arrange(ID, trial_pos) %>%
+    group_by(ID, condition) %>%
+    mutate(
+      next_seq1 = lead(seq1),
+      transition_cost = abs(next_seq1 - seq9)
+    ) %>%
+    ungroup() %>%
+    filter(!is.na(transition_cost))
+
+  # Average the 11 ordinary boundary costs within each participant
+  participant_df <- boundary_df %>%
+    group_by(ID, condition) %>%
+    summarise(
+      transition_cost = mean(transition_cost, na.rm = TRUE),
+      n_boundaries = n(),
+      .groups = "drop"
+    )
+
+  list(
+    sequences = seq_df,
+    boundaries = boundary_df,
+    participants = participant_df
+  )
+}
+
+no_context_tc <- prep_transition_data(lettersRT, "No Context")
+maze_tc       <- prep_transition_data(mazeBreakRT, "Maze")
+melody_tc     <- prep_transition_data(melodyBreakRT, "Melody")
+maze_melody_tc <- prep_transition_data(mazeMelodyRT, "Maze-Melody")
+
+transition_participants <- bind_rows(
+  no_context_tc$participants,
+  maze_tc$participants,
+  melody_tc$participants,
+  maze_melody_tc$participants
+) %>%
+  mutate(
+    condition = factor(
+      condition,
+      levels = c("No Context", "Maze", "Melody", "Maze-Melody")
+    )
+  )
+
+# Descriptives
+transition_summary <- transition_participants %>%
+  group_by(condition) %>%
+  summarise(
+    n = n(),
+    mean = mean(transition_cost),
+    median = median(transition_cost),
+    sd = sd(transition_cost),
+    se = sd / sqrt(n),
+    .groups = "drop"
+  )
+
+print(transition_summary)
+
+# Four-condition omnibus test
+transition_aov <- aov(transition_cost ~ condition,
+                      data = transition_participants)
+summary(transition_aov)
+
+# Planned comparison: context switching vs the matched single-context controls
+single_context_test <- transition_participants %>%
+  filter(condition %in% c("Maze", "Melody", "Maze-Melody")) %>%
+  mutate(
+    switch = if_else(condition == "Maze-Melody", "Switch", "Stay")
+  )
+
+t.test(
+  transition_cost ~ switch,
+  data = single_context_test,
+  var.equal = TRUE
+)
+
+transition_participants <- transition_participants %>%
+  mutate(
+    condition = factor(
+      condition,
+      levels = c(
+        "No Context",
+        "Maze",
+        "Melody",
+        "Maze-Melody"
+      )
+    )
+  )
+
+cols3 <- c(
+  "No Context" = "black",
+  "Maze" = "red",
+  "Melody" = "blue",
+  "Maze-Melody" = "purple"
+)
+
+# Panel-B-style graph
+transition_summary_plot <- transition_participants %>%
+  group_by(condition) %>%
+  summarise(
+    mean = mean(transition_cost),
+    se = sd(transition_cost) / sqrt(n()),
+    .groups = "drop"
+  )
+
+# Panel-B-style transition cost graph
+# Bars = participant mean
+# Error bars = 95% CI using mean_cl_normal
+# Points = individual participants
+
+p_transition <- ggplot(
+  transition_participants,
+  aes(
+    x = condition,
+    y = transition_cost,
+    fill = condition
+  )
+) +
+  
+  # Mean bar
+  geom_bar(
+    stat = "summary",
+    fun = "mean",
+    width = .72,
+    color = "black",
+    alpha = .7
+  ) +
+  
+  # 95% confidence intervals
+  stat_summary(
+    fun.data = mean_cl_normal,
+    geom = "linerange",
+    linewidth = 4
+  ) +
+  
+  # Individual participants
+  geom_jitter(
+    color = "black",
+    width = .12,
+    height = 0,
+    size = 4,
+    alpha = .65,
+    show.legend = FALSE
+  ) +
+  
+  labs(
+    x = NULL,
+    y = "Transition Cost (ms)"
+  ) +
+  
+  scale_color_manual(values = cols3) +
+  scale_fill_manual(values = cols3) +
+  
+  guides(fill = "none") +
+  
+  theme_minimal() + 
+  theme(
+    legend.title = element_blank(),
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    
+    axis.line = element_line(
+      colour = "black",
+      linewidth = 2,
+      linetype = "solid"
+    ),
+    
+    legend.key.size = unit(2, "cm"),
+    axis.text = element_text(size = 30),
+    axis.title = element_text(size = 34)
+  )
+
+p_transition
+
+
+```
+
+```{r, echo=FALSE}
+# effect sizes etc finalizations:
+
+cat("\n===== ACQUISITION OMNIBUS =====\n")
+print(anova(m_acq_omnibus))
+print(effectsize::eta_squared(anova(m_acq_omnibus), partial = TRUE))
+
+cat("\n===== SINGLE-CONTEXT COMPARISON =====\n")
+print(anova(m_single_vs_nocontext))
+print(effectsize::eta_squared(anova(m_single_vs_nocontext), partial = TRUE))
+
+cat("\n===== TRANSITION SUMMARY =====\n")
+print(transition_summary, n = Inf)
+
+cat("\n===== TRANSITION OMNIBUS =====\n")
+print(summary(transition_aov))
+print(effectsize::eta_squared(transition_aov, partial = FALSE))
+
+cat("\n===== TRANSITION PLANNED CONTRAST =====\n")
+transition_t <- t.test(
+  transition_cost ~ switch,
+  data = single_context_test,
+  var.equal = TRUE
+)
+print(transition_t)
+
+print(
+  effectsize::cohens_d(
+    transition_cost ~ switch,
+    data = single_context_test,
+    pooled_sd = FALSE
+  )
+)
+```

@@ -1,0 +1,282 @@
+---
+title: "mazeRT Seq Learn Rate Analysis"
+output: html_document
+date: "2022-08-14"
+---
+
+```{r setup, include=FALSE}
+library(jsonlite)
+library(tidyverse)
+library(lubridate)
+library(xtable)
+library(htmlTable)
+library(papaja)
+library(zoo)
+library(effectsize)
+library(ggpubr)
+require(RCurl)
+library(parallel)
+library(nlstools)
+library(minpack.lm)
+library(BayesFactor)
+library(gridExtra)
+
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+#Windows
+
+# maze-break
+mazeBreakRT <-  read_csv("data/human/main/preprocessed/mazeBreakRT.csv")
+
+# melody- break
+melodyBreakRT <-  read_csv("data/human/main/preprocessed/melodyBreakRT.csv")
+
+# maze-melody
+mazeMelodyRT <-  read_csv("data/human/main/preprocessed/mazeMelodyRT.csv")
+
+```
+
+```{r Error Maze Participant Removal, echo=FALSE}
+
+# first identify participants who have high error rates
+# remove participants who have higher than 2.5 SD errors
+# look at error rates over trials
+
+
+# mazeBreakRT
+# both diff maze
+mazeBreakErrors <- mazeBreakRT %>% 
+   filter(new_trialNumber <= 15) %>%
+  group_by(ID) %>%
+  summarise(mean_error = mean(length(correct) - sum(correct)))
+
+# Calculate overall mean and standard deviation of error rates
+error_mean <- mean(mazeBreakErrors$mean_error)
+error_sd   <- sd(mazeBreakErrors$mean_error)
+
+# Define the threshold
+threshold <- error_mean + 2.5 * error_sd
+
+# Identify participant IDs with high error rates
+high_error_IDs <- mazeBreakErrors %>%
+  filter(mean_error > threshold) %>%
+  pull(ID)
+
+# Remove these participants from your original dataset
+filtered_mazeBreakRT <- mazeBreakRT %>%
+  filter(!ID %in% high_error_IDs)
+
+# quick way to visualize to make sure the filter is sensible
+# Assume participant_errors and threshold have been computed as before
+ggplot(mazeBreakErrors, aes(x = mean_error)) +
+  geom_histogram(binwidth = 0.5, fill = "skyblue", color = "black", alpha = 0.7) +
+  geom_vline(xintercept = threshold, linetype = "dashed", color = "red", size = 1) +
+  labs(title = "Distribution of Participant Error Rates",
+       x = "Mean Error Rate",
+       y = "Frequency") +
+  theme_minimal()
+```
+
+```{r, echo = FALSE}
+# filter based on sequence distributions
+# looking to find if there are participants who repeatedly fall outside the distributions
+
+library(dplyr)
+library(ggplot2)
+library(rlang)
+
+filter_slow_participants <- function(data, 
+                                     rt_col = "rt", 
+                                     id_col = "ID", 
+                                     trialType_col = "trialType", 
+                                     correct_col = "correct", 
+                                     exclude_trial = "warmup", 
+                                     n_sd = 2.5,
+                                     binwidth = 0.5) {
+  # Convert column names to symbols for tidy evaluation
+  rt_sym <- sym(rt_col)
+  id_sym <- sym(id_col)
+  trialType_sym <- sym(trialType_col)
+  correct_sym <- sym(correct_col)
+  
+  # Step 1: Filter out warmup trials and incorrect responses
+  filtered_data <- data %>%
+    filter(!!trialType_sym != exclude_trial,
+           !!correct_sym == 1)
+  
+  # Step 2: Compute participant-level overall mean RT
+  participant_RT <- filtered_data %>%
+    group_by(!!id_sym) %>%
+    summarize(overallMeanRT = mean(!!rt_sym, na.rm = TRUE)) %>%
+    ungroup()
+  
+  ### First Pass: Calculate initial cutoff and filter
+  group_mean <- mean(participant_RT$overallMeanRT, na.rm = TRUE)
+  group_sd   <- sd(participant_RT$overallMeanRT, na.rm = TRUE)
+  cutoff_slow <- group_mean + n_sd * group_sd
+  
+  # Filter participants below the initial cutoff
+  first_pass <- participant_RT %>%
+    filter(overallMeanRT < cutoff_slow)
+  
+  # Create first distribution plot using the provided design
+  plot_first_pass <- ggplot(participant_RT, aes(x = overallMeanRT)) +
+    geom_histogram(binwidth = binwidth, fill = "skyblue", color = "black", alpha = 0.7) +
+    geom_vline(xintercept = cutoff_slow, linetype = "dashed", color = "red", size = 1) +
+    labs(title = "Distribution of Participant RTs (Initial Filter)",
+         x = "Overall Mean RT",
+         y = "Frequency") +
+    theme_minimal()
+  
+  ### Second Pass: Recalculate cutoff on first-pass data and filter further
+  new_group_mean <- mean(first_pass$overallMeanRT, na.rm = TRUE)
+  new_group_sd   <- sd(first_pass$overallMeanRT, na.rm = TRUE)
+  new_cutoff_slow <- new_group_mean + n_sd * new_group_sd
+  
+  # Identify participants below the final cutoff
+  final_participants <- participant_RT %>%
+    filter(overallMeanRT < new_cutoff_slow) %>%
+    pull(!!id_sym)
+  
+  # Create second distribution plot using the provided design
+  plot_second_pass <- ggplot(participant_RT, aes(x = overallMeanRT)) +
+    geom_histogram(binwidth = binwidth, fill = "skyblue", color = "black", alpha = 0.7) +
+    geom_vline(xintercept = new_cutoff_slow, linetype = "dashed", color = "red", size = 1) +
+    labs(title = "Distribution of Participant RTs (Final Filter)",
+         x = "Overall Mean RT",
+         y = "Frequency") +
+    theme_minimal()
+  
+  # Filter the original data to only include participants below the final cutoff
+  data_filtered <- data %>%
+    filter(!!id_sym %in% final_participants)
+  
+  # Return a list with the filtered data and the two plots
+  return(list(filtered_data = data_filtered,
+              plot_first_pass = plot_first_pass,
+              plot_second_pass = plot_second_pass))
+}
+
+
+
+# maze maze R
+resultMazeBreak <- filter_slow_participants(filtered_mazeBreakRT)
+# Access the filtered data:
+mazeBreak_clean <- resultMazeBreak$filtered_data
+# Display the first distribution plot:
+print(resultMazeBreak$plot_first_pass)
+# Display the second distribution plot:
+print(resultMazeBreak$plot_second_pass)
+
+# write CSVs
+write.csv(mazeBreak_clean, "data/human/main/cleaned/mazeBreak_clean.csv", row.names = FALSE)
+
+```
+
+```{r Melody Error Removal, echo=FALSE}
+# plot by average 
+# melodyBreakRT
+# both diff Melody
+melodyBreakErrors <- melodyBreakRT %>% 
+   filter(new_trialNumber <= 15) %>%
+  group_by(ID) %>%
+  summarise(mean_error = mean(length(correct) - sum(correct)))
+
+# Calculate overall mean and standard deviation of error rates
+error_mean <- mean(melodyBreakErrors$mean_error)
+error_sd   <- sd(melodyBreakErrors$mean_error)
+
+# Define the threshold
+threshold <- error_mean + 2.5 * error_sd
+
+# Identify participant IDs with high error rates
+high_error_IDs <- melodyBreakErrors %>%
+  filter(mean_error > threshold) %>%
+  pull(ID)
+
+# Remove these participants from your original dataset
+filtered_melodyBreakRT <- melodyBreakRT %>%
+  filter(!ID %in% high_error_IDs)
+
+# quick way to visualize to make sure the filter is sensible
+# Assume participant_errors and threshold have been computed as before
+ggplot(melodyBreakErrors, aes(x = mean_error)) +
+  geom_histogram(binwidth = 0.5, fill = "skyblue", color = "black", alpha = 0.7) +
+  geom_vline(xintercept = threshold, linetype = "dashed", color = "red", size = 1) +
+  labs(title = "Distribution of Participant Error Rates",
+       x = "Mean Error Rate",
+       y = "Frequency") +
+  theme_minimal()
+```
+
+```{r Melody RT Participant Removal}
+# both Melody
+
+# Melody Melody R
+resultmelodyBreak <- filter_slow_participants(filtered_melodyBreakRT)
+# Access the filtered data:
+melodyBreak_clean <- resultmelodyBreak$filtered_data
+# Display the first distribution plot:
+print(resultmelodyBreak$plot_first_pass)
+# Display the second distribution plot:
+print(resultmelodyBreak$plot_second_pass)
+
+# write CSVs
+write.csv(melodyBreak_clean, "data/human/main/cleaned/melodyBreak_clean.csv", row.names = FALSE)
+
+```
+
+```{r Melody Error Removal, echo=FALSE}
+# plot by average 
+# mazeMelodyRT
+# both diff Melody
+mazeMelodyErrors <- mazeMelodyRT %>% 
+   filter(new_trialNumber <= 15) %>%
+  group_by(ID) %>%
+  summarise(mean_error = mean(length(correct) - sum(correct)))
+
+# Calculate overall mean and standard deviation of error rates
+error_mean <- mean(mazeMelodyErrors$mean_error)
+error_sd   <- sd(mazeMelodyErrors$mean_error)
+
+# Define the threshold
+threshold <- error_mean + 2.5 * error_sd
+
+# Identify participant IDs with high error rates
+high_error_IDs <- mazeMelodyErrors %>%
+  filter(mean_error > threshold) %>%
+  pull(ID)
+
+# Remove these participants from your original dataset
+filtered_mazeMelodyRT <- mazeMelodyRT %>%
+  filter(!ID %in% high_error_IDs)
+
+# quick way to visualize to make sure the filter is sensible
+# Assume participant_errors and threshold have been computed as before
+ggplot(mazeMelodyErrors, aes(x = mean_error)) +
+  geom_histogram(binwidth = 0.5, fill = "skyblue", color = "black", alpha = 0.7) +
+  geom_vline(xintercept = threshold, linetype = "dashed", color = "red", size = 1) +
+  labs(title = "Distribution of Participant Error Rates",
+       x = "Mean Error Rate",
+       y = "Frequency") +
+  theme_minimal()
+```
+
+```{r Melody RT Participant Removal}
+# both Melody
+
+# Melody Melody R
+resultmazeMelody <- filter_slow_participants(filtered_mazeMelodyRT)
+# Access the filtered data:
+mazeMelody_clean <- resultmazeMelody$filtered_data
+# Display the first distribution plot:
+print(resultmazeMelody$plot_first_pass)
+# Display the second distribution plot:
+print(resultmazeMelody$plot_second_pass)
+
+# write CSVs
+write.csv(mazeMelody_clean, "data/human/main/cleaned/mazeMelody_clean.csv", row.names = FALSE)
+
+```
+
+
+

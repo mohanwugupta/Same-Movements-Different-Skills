@@ -1,0 +1,583 @@
+{
+  "schema_version": 1,
+  "archive": "archives/human-maze-assets-v1.tar.gz",
+  "archive_sha256": "b674311a681f69e308603f2b25047316578c61376fa5fcea350c6d50ea88fa95",
+  "files": [
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M1.5.svg",
+      "sha256": "b9e37c88afd2b3dec6a2f4ad01b0dfd9296efef9a4214e8b2367f58c2c70602a"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M1.svg",
+      "sha256": "c727ae9735ebec22c94a9426351538b664966e4c446574f27f419de283f2a08c"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M2.5.svg",
+      "sha256": "5d1587a082c35657826e68617d80d45e80009b0cadabbe7126eb34ce3de2d528"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M2.svg",
+      "sha256": "a7d8e944481a4dcddb18e93ee191a9fac25ef14c4e28397cb63f5e973a47f4d4"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M3.5.svg",
+      "sha256": "fcb45a2fb9f641701103fabd617ceca3c5c0bc5fe2eb3d0e53ab2ec5df216149"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M3.svg",
+      "sha256": "997cf686ea6a6dcc9b41401f95bae6ac86f42bd42787819cee315ed3d2c276e4"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M4.5.svg",
+      "sha256": "904d163a00d81fd751366e1173908aa2038d22e702896c378e71e78070e3d5c3"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M4.svg",
+      "sha256": "97ced9380166c4352e1d3d67b694b1f02015aedba4b4f398d7314eca17a333d6"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M5.5.svg",
+      "sha256": "62a2aeb210ab1ab93c9283299cdc1ad4316748205a4ef8c59ee95fb7d0d0f554"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M5.svg",
+      "sha256": "17319fe18a17a177ddc1d8b37d5550b1fff0979b3d6310ab6270788514021482"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M6.5.svg",
+      "sha256": "43914762315c4fa69f1db192b348a6aff9043cbaa71d67da02ffb53cf91ba53c"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M6.svg",
+      "sha256": "7cc3ff2ab707adb0d5937c8e36effcc0173f3819a371c2cddf9dbcc8cbda5fed"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M7.5.svg",
+      "sha256": "fe745ddc298e4e4f18fceff989d9492cc1b235cf4ce35773f545b18696a8e37f"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M7.svg",
+      "sha256": "a5fb848e5d9885bedf46b52e6015b150831e0bdf46a98d50a1314da4fdee367d"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M8.5.svg",
+      "sha256": "5aa59eefc74d8302e4678165875bc652a444e19e58b6c997d5e971afb0fc09fd"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M8.svg",
+      "sha256": "0e39d9d97bbda544dfa7164ef5ebe9af9b5f633c8883b67604d5f65b616d041e"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/M9.svg",
+      "sha256": "5f2bc956f0d18a33d179ca81a520bc03aaa1a561afa6d215629b695d89decb21"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/AF/OG.svg",
+      "sha256": "556433c5e9eeafcce27dcc93583186cf09525ec35fbbe292546d17208f0acb77"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M1.5.svg",
+      "sha256": "05cb083c378ad5ac95f904c2cd3207c406fc9fdd19d0857cf29dc44511e7faae"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M1.svg",
+      "sha256": "ffb1af3a6eeefe8512eb492ee1393a86c1f4abe253ac520624c937f4cd00ccab"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M2.5.svg",
+      "sha256": "98c7604c5b2233dc9e402b1325260053d036351127937accc236519248cd742c"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M2.svg",
+      "sha256": "7c84c6ccd9d5bd5e10efc184e2e5121a616d4e666b1970a57f71d371b818e007"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M3.5.svg",
+      "sha256": "6d96776e069123715a52fb242a486357c118a0d26575068a43af54a92c796930"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M3.svg",
+      "sha256": "842f682520f1083c61885cf21f1b05a216664ff2a7079fcca8a1fdc59ebfe6d9"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M4.5.svg",
+      "sha256": "15587563dd4ae903fb86f33bc176516e644aedd490a2bb4d9df81c43f4ea48c5"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M4.svg",
+      "sha256": "7610e277292a9f272961ed0294ea9b18e396f02986ada5b40d11d217dcfdc59f"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M5.5.svg",
+      "sha256": "3ecd9c862978da5e7805a0e7b027d129eaef57cd649ed1918d0fa57de0fe9f10"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M5.svg",
+      "sha256": "d02cd1359e98bc77f5e460a93c8d80f6ddd934107784e5cd8706219141caed96"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M6.5.svg",
+      "sha256": "b45b4eef5e82a00bf2412f72e7e54f4a6603da7229fc8604da4e9df7d8088142"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M6.svg",
+      "sha256": "be5ace151af2bbf181784a2b39c80197cec1069d0eaeb94a057cccd27dba8e0f"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M7.5.svg",
+      "sha256": "325fd702158d727e6435fa05f2d16f9ff312acc000cfbf61e239193ff2902cdd"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M7.svg",
+      "sha256": "7bf6c5244846b3bfcbbc43dfa3726f7f9c31b65d94aa7c1d1c80f94d5e083d04"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M8.5.svg",
+      "sha256": "586082ae89b501f500b843e7b7b32b3a559d93487407024c1c2171bb1572ee78"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M8.svg",
+      "sha256": "7fabaaaaa4ac9674f93d5071f696b1bc8e38e9a5fd3006999059b4b30fc939e7"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/M9.svg",
+      "sha256": "8284b64a34c43e2b5dd637f7ef36d6ee773d6e167f3737ed96b3a1b27445c8d9"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/HL/OG.svg",
+      "sha256": "3133aefdc43c2a6a654d1f6e3075886d9d1c552b2ed2bbbad0ffa756d8a16288"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M1.5.svg",
+      "sha256": "ebf9c70c2206b70afed4da2f8d572283c7121082f3a0b59761dbf0858887b432"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M1.svg",
+      "sha256": "4f7f8119948d999b802a526a7fa50cca61bb1c9d0e7e49457e444335fde93e88"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M2.5.svg",
+      "sha256": "7d3dc04395677c0c21c6560704bfd35abea9b607fe948e50c5733cbf9b65da70"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M2.svg",
+      "sha256": "e85c510755794807c3161af45b633af4172bb8ee6b8b92746754a74ef8324c33"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M3.5.svg",
+      "sha256": "7490f5a710b7b08cd65f78793d24435b34c5803fe9b11fd358d68dd5fd7108ca"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M3.svg",
+      "sha256": "2863dfd03d296d3353ad41d49f82ef49d310fcc3f9715199d60e0a5d2a7273d5"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M4.5.svg",
+      "sha256": "2bf4e497f3248fa844c3b1d4680388c8ea8188a9ce8ccf1e515f72e8169499b7"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M4.svg",
+      "sha256": "2ba9d3c329a3a09ad1a86705f621bd843850bb1d6c6a1bbcbe81fa51a7c47286"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M5.5.svg",
+      "sha256": "5d5b4a68ce269718b56b5d43d26d4eb9d37d1c633b21093bfddcd5c91305b821"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M5.svg",
+      "sha256": "a05d2262c2ee80242b7b08563923a21d2a7c05e62f84531b1e87a5196aafa3a4"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M6.5.svg",
+      "sha256": "749605a581ce1051f5ddfb69febfa936958ec7eb909447cad551664d8bb72af2"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M6.svg",
+      "sha256": "887c9a700ad75f2082171208572e9261b3185b71e876f30a3cda2559b198dd52"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M7.5.svg",
+      "sha256": "4e6120101e8b169d3a678e02cb06c8cf4391c834f5f34c48fe0e7f46ca5595be"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M7.svg",
+      "sha256": "3fbea61e937898a94a1617238bfc2afb4f09fafea6e02c99280733e99129a49b"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M8.5.svg",
+      "sha256": "03b32f5ee892ccb247d065401d0edcff11e000cc64f50f1e669b436bb5f84901"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M8.svg",
+      "sha256": "f12fcaa30801e8b9eb00d1f6ee15e01cf7e442f0be1ccf1a24c02057d27d1ef1"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/M9.svg",
+      "sha256": "f53360444c72efb88fe20931c73c357ae5f5cdae6480cc916f14ceecbac0227e"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/VM/OG.svg",
+      "sha256": "c987e494b15fa4b7cfd4c600e53896c6c50880fcf7eff85496a2d354d8b401d7"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M1.5.svg",
+      "sha256": "f50901e7b60aedbc8105aa79f5c0e8a4b9fbc43e5770218c7ac87d806141b149"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M1.svg",
+      "sha256": "2908b2f95d745602669febc679dcdaa08e75f220e84d60ab6c5af30d4ef5d6ac"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M2.5.svg",
+      "sha256": "f2233cca67066682a5e0da9f896f230e380c52fbd91e2f81c904bf48887bec9e"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M2.svg",
+      "sha256": "74b2a75b953ede5fd95cb3029ac4b303cfad16f15a6f8c2e9f8e191bb3271b1b"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M3.5.svg",
+      "sha256": "b6a843d5fc1ed5bff5657cbfe44b0e26d7cd0b9fbf7bcf1cc402dd9d126b1ca6"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M3.svg",
+      "sha256": "b4ffbc1147f5c19ee3d65dbc8c180fcf899890f045c7574fc1f527546aac7ca6"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M4.5.svg",
+      "sha256": "3e8a61b2096ca4dbd68a2ba3e96c2513259ee6aa2ce7ce78d670a55b0c69f02d"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M4.svg",
+      "sha256": "087c6798e4dca4c98d5dfc7c169f83700d0370bf719893a68279ed6d10ccdbfb"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M5.5.svg",
+      "sha256": "e8b5020af67b34cd6880aba4f143f56f0f3725cdf1698cbe45da24b5178696d6"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M5.svg",
+      "sha256": "ea0415a88e447bf239bc8889a0e01d6f85009583950be47d2008b9d3320c1fed"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M6.5.svg",
+      "sha256": "83b4c30db35d01e22909340fb579569f851201a77d8a7ee50c539c225f97a368"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M6.svg",
+      "sha256": "d8893a8cb758ce92b0152b23329880caf21dbcc6f443c54b32c1b1332016c2ac"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M7.5.svg",
+      "sha256": "5993330e8bc141824dfe503f88a8d01421c57540258659ad34aedebf399bf554"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M7.svg",
+      "sha256": "6971a815fd07c398334a726ccfb0715233fbbbf9fe3fc6da298a76b33cfe72d1"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M8.5.svg",
+      "sha256": "300c7d34ebeddc2ec2e6b6de8023778713ad276256c2624977448b872cac1cb6"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M8.svg",
+      "sha256": "f4e6ac19182d875401fbc2ddc1f3825c2a3b3881cead42ae959eab8590f87086"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/M9.svg",
+      "sha256": "6d0f95c0384643f5bc784993170a13ba120692a0b908aec11668e7866088de6d"
+    },
+    {
+      "path": "experiments/assets/mazeImages/example/ZV/OG.svg",
+      "sha256": "eba1aed4c97395a163936ac7760b7b8d70ef7c2bffa830cd65b7ea7dda3e9c4c"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M1.5.svg",
+      "sha256": "897ddabb7384bf3f7a37ca48c41d77e15a2b3fa9564a6f254d5f765808284af7"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M1.svg",
+      "sha256": "ea7b435275d2343bf9d3c4770d62add3fe9bb468cede0290f3980a3e48bc5b17"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M2.5.svg",
+      "sha256": "1a1cac3aa44f1ad0bc6a660fa636a485c22645ea1388ea9cebb6b03bd5943a78"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M2.svg",
+      "sha256": "6113d47169b1516a1afcf3a4ca8e3a05999b095ba0fefae483ff9ec3038cadb1"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M3.5.svg",
+      "sha256": "495e0aade9137f755e53c083d6ee58d3dd6ea12d829ab9f25688364370c6f5c7"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M3.svg",
+      "sha256": "5c7189aba846365f46f1d1af6208d14183425f5a5b14be001f58bcf156597c4f"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M4.5.svg",
+      "sha256": "d83e3f097f22f5059c91f36c4292151c09363ed26e888a797ec4cd8f39f4e8a5"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M4.svg",
+      "sha256": "bd237a3fb1a62c408bf32ee02ef7bdb985f550ad246ebed355e9dc8e5623eb2a"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M5.5.svg",
+      "sha256": "4c29563667d6d5e27aa94e81aaaebf6d3b167662326fd3005165b624e067c433"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M5.svg",
+      "sha256": "7e4940330409ef189252889c9c36d8b8b43998efe5418e076b4096be2cb5714f"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M6.5.svg",
+      "sha256": "9675de0d9ac04ce700f6632a91c1db089d111becc603e07559cc004df08bcee0"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M6.svg",
+      "sha256": "5d55b97c9d509580d841d133ded8166f6a1d50f18e46f0bc8b161755e7060a69"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M7.5.svg",
+      "sha256": "d63e37c6da1ae90544f95aeb85131cb4d73d6f837d82ca85b813194e6a9d2412"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M7.svg",
+      "sha256": "08b64f6091f769793dd4b0da034a34ea623a51c12c8d4c152395833ab68b5337"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M8.5.svg",
+      "sha256": "156043aa0c8c79051d62b70e810fe47c4f96b8c18d78a3cbcc5986b70f6cfcbc"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M8.svg",
+      "sha256": "db3bc794f6c89a25c2e72533e1ce823e627235f562fd929c935d56d498f311de"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/M9.svg",
+      "sha256": "5db43028022507852acaa470524d54ff193db74e651c762a7a209dbc66956437"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/AF/OG.svg",
+      "sha256": "8aa1eb5b53a479b49110f84118eff73a965bff09c0e281667d0bc6f4274280b2"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M1.5.svg",
+      "sha256": "9c13cb06a1f4d2221d435d0ffa51afc2d9e672678cc17de074e103e24766c23f"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M1.svg",
+      "sha256": "de347617db52a000dc32e990bc16b3b94ce4ad426009e3c21c41775b089adc43"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M2.5.svg",
+      "sha256": "51fbc544b14ade4f328603ea7f3c223f0b8cf6217893d58ae88179a8b61a6a0a"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M2.svg",
+      "sha256": "634dddaed1738794e64a02cdd171c697b69c6a738c9c85e3db9727d30c9b8d8a"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M3.5.svg",
+      "sha256": "e05ac29a7451664cc07c1c95fc938262464b0ad38edb476ace132f72197d69c0"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M3.svg",
+      "sha256": "665f483a9e29ad1231c89742da3cd5dede43f369739ceb4875e079bebd521ef7"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M4.5.svg",
+      "sha256": "1cfe302842a7c97ad171005301261aa300d7b2d80cc8b509bbc3fa9019d0b474"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M4.svg",
+      "sha256": "3bbd5f528339af8f46315eafe3274d157a3db5c02429af46c0d0d3d2ffd24c5c"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M5.5.svg",
+      "sha256": "a308fc7f04a518e745d11510a81e5d0b4d01b699bfb21819af402c6fa9cec0ea"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M5.svg",
+      "sha256": "04282785c28313e93bea340e80424614291028b7eabd29fe008bfb67d0d279c9"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M6.5.svg",
+      "sha256": "e3cb2518391d8c8695e8db6a9d58c1bfede5427f7139b3ccc99b1582781edb6e"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M6.svg",
+      "sha256": "17a9c0b74ae80aa885411c43284a35b469b8d0843c7951386d0c6759fac91829"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M7.5.svg",
+      "sha256": "5455f119fe27d003da2da19e9f3d2ce561eb7accbae995fb3560d25d158fe654"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M7.svg",
+      "sha256": "8e086da27780bfaae5948551e86fa67a709891829ed6a07d4657d784575ea4f1"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M8.5.svg",
+      "sha256": "ecd8b4efe82254bea15f17faf915872986bcc8b38249257f97db45b29cd72be1"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M8.svg",
+      "sha256": "19f9620ef4ba6e075a1fcabc21abc52325690c0f36f5283eeeca0f9a9037bfbf"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/M9.svg",
+      "sha256": "3ccc80f4c488fedbf3d8ad91963a3827303149c0691c9826a0d9ba9299a82480"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/HL/OG.svg",
+      "sha256": "3685c1570799f8b4cc572fae15bb6e4efff5985fceb103a81befad1800190628"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M1.5.svg",
+      "sha256": "f1b89000564879c052da29170fde49026302ffb238f448b675e9aca0ee5c809e"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M1.svg",
+      "sha256": "f25911faf749738612bc42f81a992ecad1fd67774139a4c07f67bfb929d2a612"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M2.5.svg",
+      "sha256": "e38bad0a7e4324bca62089cc40b8ecf7d62a6cc747909bcc73579d1c9b50f415"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M2.svg",
+      "sha256": "69e68a141d55e76a875708a776924f862cb85cfe79af74e781b892cddc8f22ae"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M3.5.svg",
+      "sha256": "13164b1f350f0a89575bfdd9502a218cc5da115cde733223fea395521106ff34"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M3.svg",
+      "sha256": "caab5fd5b8e5595ac4a0999e29f22472531224b33cc62058c9d721021120d332"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M4.5.svg",
+      "sha256": "8039acaf827975daf7b2c5c3623c4495acf22ad402a87e5dc6a655b4788c8567"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M4.svg",
+      "sha256": "f485651829b68e3ed900c770c4a5f450e0d90f52fb3c0a6531d003bb15c6a985"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M5.5.svg",
+      "sha256": "ce98a8c056d4d04bec33f06d3a68292d12f5f5ba1e309df8d1a44eaf1b5f79d1"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M5.svg",
+      "sha256": "fbe77dd33821c1b13de9d8c39699c7e0443d4eab260e05bdd528d53cb8fe3330"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M6.5.svg",
+      "sha256": "5ac586ac6336f356a3b38076ac5556d73ddba5363e9209951974c8776f6894f8"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M6.svg",
+      "sha256": "9df2baf98c247b82c8c870cbca249e2e8e63d07a3ce48aba8314294da5cec8eb"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M7.5.svg",
+      "sha256": "40434d4906c45ee71fff7cea57a7d69240971d757fe4f17093cfb19be79d619a"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M7.svg",
+      "sha256": "d0723f505c3981003069021154632cbc24a9f2bafe3deb35ddd786974c86eed2"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M8.5.svg",
+      "sha256": "0f6d8c8e737cada4943526f7f9d778822a4958cb60f279b9ffde94af6107e60d"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M8.svg",
+      "sha256": "96339892069cdc1f544c53c1ff96e5219d6b986e592c2990f68652e01aeaf23f"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/M9.svg",
+      "sha256": "080126ccef058eb23a439ea358e9bb7c2b1830164a68c5c1f2da65b62c030d46"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/VM/OG.svg",
+      "sha256": "5657224daafbdf099be64d3d7d12d5b332a7dba6ab1d869a1cb48978331ffff5"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M1.5.svg",
+      "sha256": "cb89656f44fb964732c3bfeebf8b3a5a7f17745f1a236997f202935236b1aedf"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M1.svg",
+      "sha256": "cb44a3bfbdbc9571f77745a666a85991cd3721a4c3b25c583cf584784974d368"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M2.5.svg",
+      "sha256": "4ec18255d931ea40833337a28fe11d12f8d81b5fb43d4a077a47538b45438729"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M2.svg",
+      "sha256": "3f36daf7bf6ef8ab1edc9cf91611f9cacbe57a4c17dc9b2913007044c5b352fc"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M3.5.svg",
+      "sha256": "9260a379b2bac319043bb8984dfe8f64e248dce594e351fb35aa7f971df4f9ee"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M3.svg",
+      "sha256": "b643c675d06fe50026bc1f672bb548de041ae522569ac87b0d750119a69bf0fc"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M4.5.svg",
+      "sha256": "e379ac6e5c3912bc6e831201f3ee7326d40b83e2fe1e84b7812a2d0db80795f3"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M4.svg",
+      "sha256": "d1c09880b2be3e5dc12e08210deca34b23ea29a4f219e5b50b9282ac275402c1"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M5.5.svg",
+      "sha256": "08164455e485cab1617a7b61bdc5b8eae07ffbcee22738cd5a1401187c3bc957"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M5.svg",
+      "sha256": "81b16b651f659a2ed67379b95e17c7f7c9a4c4949662af11a42ffae3db101063"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M6.5.svg",
+      "sha256": "fdca4285719b1c234f5d8fd9692b0d92f85a476c069e4be0f9e9c882ec4991f1"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M6.svg",
+      "sha256": "8719130da628211f515ba4deaa4677d33b432cd0027662b8b28bbf790c248b87"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M7.5.svg",
+      "sha256": "76b0d9157a9d8f421a93aa372de4a8111d7d91c840232baa05d12632281c89f4"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M7.svg",
+      "sha256": "d95800ab1d2e458e8c728245cc11ece367a0afb74f1b9ca8b196312857699a6b"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M8.5.svg",
+      "sha256": "27595ab94189c8ed65a548873b11affbee3f475d959de42ddcabda8691f5f0d0"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M8.svg",
+      "sha256": "92f82a9c3ac8507e9435072ec170475aef69d5466a9cf3f3ed2d1c2dd318273b"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/M9.svg",
+      "sha256": "0aee0990c856a97460562fa9511733c8647dca37e582cb0d19e8710aa1d8f8d1"
+    },
+    {
+      "path": "experiments/assets/mazeImages/sequence/ZV/OG.svg",
+      "sha256": "1a17322eac96e18cfa3e506c384cb2b34c5131157aacc8c37fa2aa3d2e14d36c"
+    }
+  ]
+}

@@ -1,0 +1,2122 @@
+---
+title: "Corrected Human State-Space Models: Lump / Cross / Split"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+    df_print: paged
+params:
+  data_dir: "data/human/main/cleaned"
+  n_training_blocks: 10
+  short_break_sec: 10
+  n_starts: 24
+  bootstrap_R: 500
+  bootstrap_seed: 123
+  run_bootstrap: true
+  run_recovery: false
+  recovery_R: 100
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width = 14,
+  fig.height = 7,
+  dpi = 140
+)
+
+suppressPackageStartupMessages({
+  library(tidyverse)
+  library(grid)
+  library(knitr)
+})
+
+set.seed(20260918)
+
+# -----------------------------------------------------------------------------
+# SCIENTIFIC CONTRACT
+# -----------------------------------------------------------------------------
+# This file is a clean replacement for the accumulated human state-space Rmd.
+# It intentionally does NOT reuse the old two-state human simulator.
+#
+# Primary principles:
+# 1) Fit the averaged human trajectories used in the paper, not individuals.
+# 2) Use only the first 10 training blocks, matching the paper's stated design.
+# 3) The original first sequence of each 10-sequence block was already removed
+#    upstream, so the input CSVs should contain 9 analyzed sequences per block.
+#    DO NOT remove another sequence here.
+# 4) Ordinary between-block breaks are 10 s. There is no 15-min break in this
+#    10-block acquisition analysis.
+# 5) Maze-only, Melody-only, and NoContext-only are ONE-STATE models.
+#    NoContext is never an average of Maze and Melody states.
+# 6) The alternating Maze-Melody models mirror the SRN state-space logic:
+#       Lump  = one shared skill state.
+#       Cross = two context-gated states with an off-diagonal A_cross term.
+#       Split = the identical Cross model with A_cross fixed to zero.
+# 7) Cross and Split use exactly the same decoder and fatigue process.
+# 8) Fatigue is a single human-specific nuisance state shared across contexts.
+#    It builds within a block and can recover over the 10-s break.
+# 9) No context-specific decoder, context offset, Mixed readout, g parameter,
+#    or other additional psychological mechanism is introduced.
+# 10) The corrected best-fitting Split/M3 figure is recreated at the bottom,
+#     including pointwise residual-bootstrap confidence intervals over the fit
+#     and observed-data SE bars when available.
+# -----------------------------------------------------------------------------
+
+DATA_DIR <- params$data_dir
+N_TRAIN_BLOCKS <- params$n_training_blocks
+SHORT_BREAK_SEC <- params$short_break_sec
+N_STARTS <- params$n_starts
+BOOT_R <- params$bootstrap_R
+BOOT_SEED <- params$bootstrap_seed
+RUN_BOOTSTRAP <- isTRUE(params$run_bootstrap)
+RUN_RECOVERY <- isTRUE(params$run_recovery)
+RECOVERY_R <- params$recovery_R
+
+# Primary bounds.
+#
+# A and A_cross now match the SRN state-space implementation exactly.
+# No additional A + A_cross stability constraint is imposed: the human
+# Cross/Split state architecture should be the same architecture used
+# to classify the SRNs.
+BOUNDS <- list(
+  A = c(0.60, 0.999),
+  A_cross = c(0.00, 0.50),
+  C = c(0.00, 5000.0),       # total fatigue build across one analyzed block, ms
+  tau_rec = c(0.00, 3600.0)   # seconds
+)
+
+# A conservative stability guard for Cross. Because the inactive state is held,
+# this is not a standard autonomous 2x2 transition matrix, but constraining each
+# active update to A_context + A_cross <= 0.999 prevents explosive solutions.
+ENFORCE_CROSS_STABILITY <- TRUE
+STABILITY_SUM_MAX <- 0.999
+
+OUTPUT_DIR <- file.path("build", "analyses", "human-models")
+dir.create(OUTPUT_DIR, showWarnings = FALSE, recursive = TRUE)
+```
+
+# 1. Data loading and audit
+
+The paper describes **10 training blocks**, each containing 10 sequences followed by a 10-second break. The first sequence of each block was removed upstream because of the generic first-sequence cost. Therefore, the averaged state-space inputs should contain **9 analyzed sequences per block**. This script selects the first 10 chronological blocks within each condition/counterbalance rather than relying on the raw numeric trial labels, which differ across the historical CSVs.
+
+```{r data-loading}
+resolve_file <- function(filename, required = TRUE) {
+  candidates <- unique(c(
+    file.path(DATA_DIR, filename),
+    file.path(getwd(), filename)
+  ))
+
+  hit <- candidates[file.exists(candidates)]
+  if (length(hit)) return(normalizePath(hit[1], mustWork = TRUE))
+
+  if (required) {
+    stop(
+      "Could not find required input file: ", filename,
+      "\nSearched: ", paste(candidates, collapse = ", ")
+    )
+  }
+  NA_character_
+}
+
+maze_path <- resolve_file("Maze_Trial.csv")
+melody_path <- resolve_file("Melody_Trial.csv")
+alt_path <- resolve_file("mazeMelody_Trial.csv")
+
+# Optional: if supplied, this must be the independently trained NoContext group.
+# It is fit with a one-state model; it is NEVER constructed from Maze/Melody.
+resolve_optional_no_context <- function() {
+  candidates <- c(
+    "NoContext_Trial.csv",
+    "No_Context_Trial.csv",
+    "Letters_Trial.csv",
+    "letters_Trial.csv",
+    "letters_trial.csv",
+    "letters_clean.csv"
+  )
+  
+  for (f in candidates) {
+    hit <- resolve_file(f, required = FALSE)
+    if (!is.na(hit)) return(hit)
+  }
+  
+  NA_character_
+}
+
+no_context_path <- resolve_optional_no_context()
+
+prep_letters_no_context <- function(df) {
+
+  df <- df %>%
+    filter(
+      trialType == "training melodyA",
+      !is.na(ID),
+
+      # Keep only the 10 acquisition trials
+      new_trialNumber %in% 1:10,
+
+      # Drop the first sequence (sequence 0)
+      # Keep the remaining 9 sequences
+      sequenceNumber %in% 1:9
+    ) %>%
+    mutate(row_id = row_number())
+
+  # Errors restart the sequence at keypress 0.
+  # Keep only the final attempt for each sequence.
+  sequence_level <- df %>%
+    group_by(ID, new_trialNumber, sequenceNumber) %>%
+    arrange(row_id, .by_group = TRUE) %>%
+    mutate(
+      attempt = cumsum(keypressNumber == 0)
+    ) %>%
+    filter(attempt == max(attempt)) %>%
+    summarise(
+      sequenceRT = sum(rt),
+      n_keypresses = n(),
+      all_correct = all(correct),
+      .groups = "drop"
+    )
+
+  # Only retain complete, correct 8-key sequences
+  sequence_level <- sequence_level %>%
+    filter(
+      n_keypresses == 8,
+      all_correct
+    )
+
+  # Summarize across participants to match the other condition files
+  sequence_level %>%
+    group_by(new_trialNumber, sequenceNumber) %>%
+    summarise(
+      meanRT = mean(sequenceRT, na.rm = TRUE),
+      sd = sd(sequenceRT, na.rm = TRUE),
+      se = sd / sqrt(n()),
+      .groups = "drop"
+    ) %>%
+    mutate(
+      group = "NoContext",
+      groups = sequenceNumber,
+      grouping = sequenceNumber
+    ) %>%
+    arrange(new_trialNumber, sequenceNumber)
+}
+
+maze_raw <- readr::read_csv(maze_path, show_col_types = FALSE)
+melody_raw <- readr::read_csv(melody_path, show_col_types = FALSE)
+alt_raw <- readr::read_csv(alt_path, show_col_types = FALSE)
+no_context_raw <- readr::read_csv(no_context_path, show_col_types = FALSE)
+
+no_context <- if (!is.null(no_context_raw)) {
+
+  # letters_clean.csv is raw keypress-level data, so summarize it first
+  no_context_summary <- prep_letters_no_context(no_context_raw)
+
+  prep_single_condition(
+    no_context_summary,
+    "NoContext",
+    "NoContext"
+  ) %>%
+    select_training_blocks()
+
+} else {
+  NULL
+}
+
+strip_index_columns <- function(df) {
+  df %>% select(-matches("^Unnamed(:|\\.)|^X$"))
+}
+
+normalize_context <- function(x) {
+  x <- as.character(x)
+  case_when(
+    str_detect(str_to_lower(x), "maze") ~ "Maze",
+    str_detect(str_to_lower(x), "melody") ~ "Melody",
+    str_detect(str_to_lower(x), "no.?context|letters|none") ~ "NoContext",
+    TRUE ~ x
+  )
+}
+
+required_cols <- c("new_trialNumber", "sequenceNumber", "meanRT")
+assert_required_cols <- function(df, label) {
+  missing <- setdiff(required_cols, names(df))
+  if (length(missing)) {
+    stop(label, " is missing columns: ", paste(missing, collapse = ", "))
+  }
+}
+
+prep_single_condition <- function(df, context_label, dataset_label) {
+  df <- strip_index_columns(df)
+  assert_required_cols(df, dataset_label)
+
+  if (!"group" %in% names(df)) df$group <- context_label
+  if (!"se" %in% names(df)) df$se <- NA_real_
+
+  df %>%
+    mutate(
+      context = context_label,
+      dataset = dataset_label,
+      counterBalance = dataset_label
+    ) %>%
+    filter(
+      is.finite(new_trialNumber),
+      is.finite(sequenceNumber),
+      is.finite(meanRT)
+    ) %>%
+    arrange(new_trialNumber, sequenceNumber)
+}
+
+prep_alternating <- function(df) {
+  df <- strip_index_columns(df)
+  assert_required_cols(df, "mazeMelody")
+
+  if (!"counterBalance" %in% names(df)) {
+    stop("mazeMelody_Trial.csv must contain counterBalance.")
+  }
+  if (!"group" %in% names(df)) {
+    stop("mazeMelody_Trial.csv must contain group/context labels.")
+  }
+  if (!"se" %in% names(df)) df$se <- NA_real_
+
+  df %>%
+    mutate(
+      context = normalize_context(group),
+      dataset = "MazeMelody",
+      counterBalance = as.character(counterBalance)
+    ) %>%
+    filter(
+      context %in% c("Maze", "Melody"),
+      is.finite(new_trialNumber),
+      is.finite(sequenceNumber),
+      is.finite(meanRT)
+    ) %>%
+    arrange(counterBalance, new_trialNumber, sequenceNumber)
+}
+
+# Select first N chronological unique blocks, not trial-number <= N.
+select_training_blocks <- function(df, n_blocks = N_TRAIN_BLOCKS) {
+  split_key <- if ("counterBalance" %in% names(df)) "counterBalance" else NULL
+
+  if (is.null(split_key)) {
+    stop("Internal error: counterBalance must be present after prep.")
+  }
+
+  df %>%
+    group_by(counterBalance) %>%
+    arrange(new_trialNumber, sequenceNumber, .by_group = TRUE) %>%
+    mutate(
+      block_index = match(new_trialNumber, unique(new_trialNumber))
+    ) %>%
+    filter(block_index <= n_blocks) %>%
+    ungroup() %>%
+    arrange(counterBalance, block_index, sequenceNumber) %>%
+    group_by(counterBalance) %>%
+    mutate(global_index = row_number()) %>%
+    ungroup()
+}
+
+maze <- prep_single_condition(maze_raw, "Maze", "Maze") %>%
+  select_training_blocks()
+melody <- prep_single_condition(melody_raw, "Melody", "Melody") %>%
+  select_training_blocks()
+alt <- prep_alternating(alt_raw) %>%
+  select_training_blocks()
+
+# Label alternating counterbalances from their first observed context rather than
+# relying on historical numeric counterbalance IDs.
+cb_first_context <- alt %>%
+  group_by(counterBalance) %>%
+  arrange(block_index, sequenceNumber, .by_group = TRUE) %>%
+  summarise(first_context = first(context), .groups = "drop") %>%
+  mutate(
+    counterBalance_label = if_else(
+      first_context == "Maze", "Maze first", "Melody first"
+    )
+  )
+
+alt <- alt %>% left_join(cb_first_context, by = "counterBalance")
+
+block_audit <- bind_rows(
+  maze %>% mutate(source = "Maze"),
+  melody %>% mutate(source = "Melody"),
+  alt %>% mutate(source = paste0("MazeMelody CB ", counterBalance)),
+  if (!is.null(no_context)) no_context %>% mutate(source = "NoContext") else NULL
+) %>%
+  count(source, counterBalance, block_index, context, name = "n_sequences")
+
+print(block_audit)
+
+# Scientific contract: after upstream first-sequence removal, analyzed blocks
+# should normally contain 9 sequences. Warn rather than silently dropping rows.
+if (any(block_audit$n_sequences != 9)) {
+  warning(
+    "At least one analyzed block does not contain exactly 9 sequences. ",
+    "Inspect block_audit before interpreting model fits."
+  )
+}
+
+write_csv(block_audit, file.path(OUTPUT_DIR, "data_block_audit.csv"))
+```
+
+# 2. Shared helpers
+
+```{r helpers}
+rmse <- function(y, yhat) sqrt(mean((y - yhat)^2, na.rm = TRUE))
+
+r_squared <- function(y, yhat) {
+  rss <- sum((y - yhat)^2)
+  tss <- sum((y - mean(y))^2)
+  if (!is.finite(tss) || tss <= 0) return(NA_real_)
+  1 - rss / tss
+}
+
+# Break duration attached to the observation immediately preceding the break.
+# Within a block = 0 s; ordinary between-block break = 10 s; last row = 0 s.
+make_break_sec <- function(block_index, short_break_sec = SHORT_BREAK_SEC) {
+  n <- length(block_index)
+  out <- numeric(n)
+  if (n <= 1) return(out)
+
+  for (i in seq_len(n - 1L)) {
+    out[i] <- if (block_index[i + 1L] == block_index[i]) 0 else short_break_sec
+  }
+  out[n] <- 0
+  out
+}
+
+# Number of analyzed sequences in each block. This is usually 9 after the
+# generic first-sequence removal, but is computed from the data.
+make_block_sizes <- function(block_index) {
+  as.numeric(ave(block_index, block_index, FUN = length))
+}
+
+fit_ols_skill_decoder <- function(y, x) {
+  X <- cbind(Intercept = 1, skill = x)
+  fit <- .lm.fit(X, y)
+  beta <- as.numeric(fit$coefficients)
+  beta[!is.finite(beta)] <- 0
+  names(beta) <- colnames(X)
+  yhat <- as.numeric(X %*% beta)
+  list(coef = beta, yhat = yhat)
+}
+
+# Fatigue is expressed directly in RT units; therefore it is added with a fixed
+# coefficient of +1. This removes the old C x decoder-slope scaling degeneracy.
+fit_ols_skill_plus_fixed_fatigue <- function(y, x, F) {
+  y_adj <- y - F
+  X <- cbind(Intercept = 1, skill = x)
+  fit <- .lm.fit(X, y_adj)
+  beta <- as.numeric(fit$coefficients)
+  beta[!is.finite(beta)] <- 0
+  names(beta) <- colnames(X)
+  yhat <- as.numeric(X %*% beta + F)
+  list(coef = c(beta, fatigue_coefficient_fixed = 1), yhat = yhat)
+}
+
+fit_intercept_only <- function(y) {
+  b0 <- mean(y)
+  yhat <- rep(b0, length(y))
+  list(coef = c(Intercept = b0), yhat = yhat)
+}
+
+model_stats <- function(y, yhat, k) {
+  n <- length(y)
+  rss <- sum((y - yhat)^2)
+  sigma2 <- max(rss / n, .Machine$double.eps)
+  logLik <- -0.5 * n * (log(2 * pi * sigma2) + 1)
+  bic <- k * log(n) - 2 * logLik
+  aic <- 2 * k - 2 * logLik
+  aicc <- if (n > k + 1) {
+    aic + (2 * k * (k + 1)) / (n - k - 1)
+  } else {
+    NA_real_
+  }
+
+  tibble(
+    N = n,
+    k = k,
+    RSS = rss,
+    sigma = sqrt(sigma2),
+    logLik = logLik,
+    BIC = bic,
+    AICc = aicc,
+    RMSE = rmse(y, yhat),
+    R2 = r_squared(y, yhat)
+  )
+}
+
+# Deterministic multistart bounded optimization.
+optim_multistart <- function(fn, par_names, lower, upper, n_starts = N_STARTS,
+                             seed = 20260918) {
+  stopifnot(length(par_names) == length(lower), length(lower) == length(upper))
+
+  set.seed(seed)
+
+  starts <- matrix(NA_real_, nrow = n_starts, ncol = length(par_names))
+  colnames(starts) <- par_names
+  starts[1, ] <- (lower + upper) / 2
+
+  if (n_starts >= 2) {
+    for (j in seq_along(par_names)) {
+      starts[2:n_starts, j] <- runif(n_starts - 1, lower[j], upper[j])
+    }
+  }
+
+  fits <- vector("list", n_starts)
+  values <- rep(Inf, n_starts)
+
+  for (s in seq_len(n_starts)) {
+    fit <- tryCatch(
+      optim(
+        par = starts[s, ],
+        fn = fn,
+        method = "L-BFGS-B",
+        lower = lower,
+        upper = upper,
+        control = list(maxit = 100000)
+      ),
+      error = function(e) NULL
+    )
+
+    if (!is.null(fit) && is.finite(fit$value)) {
+      fits[[s]] <- fit
+      values[s] <- fit$value
+    }
+  }
+
+  if (!any(is.finite(values))) stop("All optimization starts failed.")
+
+  best_idx <- which.min(values)
+  best <- fits[[best_idx]]
+  best$par <- setNames(as.numeric(best$par), par_names)
+  best$all_values <- values
+  best$best_start <- best_idx
+  best
+}
+
+seed_offset <- function(x) {
+  sum(utf8ToInt(as.character(x))) %% 10000L
+}
+```
+
+# 3. Human-specific fatigue state
+
+Fatigue is deliberately **not context-specific** in the primary analysis. It is a nuisance process shared by Lump, Cross, and Split, so the memory-architecture comparison cannot win by changing the fatigue machinery. `C` is the total RT-unit fatigue build across one analyzed block; the per-sequence increment is `C / n_sequences_in_block`. `tau_rec` controls incomplete exponential recovery during the 10-second between-block break.
+
+```{r fatigue}
+simulate_fatigue <- function(C, tau_rec, block_index, recovery = c("exp", "reset", "none")) {
+  recovery <- match.arg(recovery)
+
+  n <- length(block_index)
+  break_sec <- make_break_sec(block_index)
+  block_sizes <- make_block_sizes(block_index)
+
+  F <- numeric(n + 1L)
+  F_obs <- numeric(n)
+  F[1] <- 0
+
+  for (t in seq_len(n)) {
+    F_obs[t] <- F[t]
+    same_block_next <- (t < n) && (block_index[t + 1L] == block_index[t])
+
+    if (same_block_next) {
+      F[t + 1L] <- F[t] + C / block_sizes[t]
+    } else if (recovery == "exp") {
+      F[t + 1L] <- F[t] * exp(-break_sec[t] / tau_rec)
+    } else if (recovery == "reset") {
+      F[t + 1L] <- 0
+    } else {
+      F[t + 1L] <- F[t]
+    }
+  }
+
+  F_obs
+}
+```
+
+# 4. One-state model: Maze-only, Melody-only, NoContext-only, and Lump
+
+```{r one-state-model}
+simulate_one_state <- function(A, y, block_index) {
+  n <- length(y)
+  x <- numeric(n + 1L)
+  x_obs <- numeric(n)
+  x[1] <- y[1]
+
+  for (t in seq_len(n)) {
+    x_obs[t] <- x[t]
+    x[t + 1L] <- A * x[t]
+  }
+
+  x_obs
+}
+
+fit_one_state <- function(df, variant = c("null", "A", "A_C", "A_C_tau"),
+                          n_starts = N_STARTS, seed = 20260918) {
+  variant <- match.arg(variant)
+  dat <- df %>% arrange(block_index, sequenceNumber)
+  y <- as.numeric(dat$meanRT)
+  block <- as.integer(dat$block_index)
+
+  if (variant == "null") {
+    dec <- fit_intercept_only(y)
+    stats <- model_stats(y, dec$yhat, k = 2) # intercept + residual sigma
+    return(list(
+      model = "Null", variant = variant, par = numeric(0),
+      coef_decoder = dec$coef, observed = y, predicted = dec$yhat,
+      skill = rep(NA_real_, length(y)), fatigue = rep(0, length(y)),
+      data = dat, stats = stats
+    ))
+  }
+
+  if (variant == "A") {
+    par_names <- "A"
+    lower <- BOUNDS$A[1]
+    upper <- BOUNDS$A[2]
+
+    objective <- function(p) {
+      x <- simulate_one_state(p[1], y, block)
+      dec <- fit_ols_skill_decoder(y, x)
+      sum((y - dec$yhat)^2)
+    }
+  }
+
+  if (variant == "A_C") {
+    par_names <- c("A", "C")
+    lower <- c(BOUNDS$A[1], BOUNDS$C[1])
+    upper <- c(BOUNDS$A[2], BOUNDS$C[2])
+
+    objective <- function(p) {
+      x <- simulate_one_state(p[1], y, block)
+      F <- simulate_fatigue(p[2], tau_rec = 60, block, recovery = "exp")
+      dec <- fit_ols_skill_plus_fixed_fatigue(y, x, F)
+      sum((y - dec$yhat)^2)
+    }
+  }
+
+  if (variant == "A_C_tau") {
+    par_names <- c("A", "C", "tau_rec")
+    lower <- c(BOUNDS$A[1], BOUNDS$C[1], BOUNDS$tau_rec[1])
+    upper <- c(BOUNDS$A[2], BOUNDS$C[2], BOUNDS$tau_rec[2])
+
+    objective <- function(p) {
+      x <- simulate_one_state(p[1], y, block)
+      F <- simulate_fatigue(p[2], p[3], block, recovery = "exp")
+      dec <- fit_ols_skill_plus_fixed_fatigue(y, x, F)
+      sum((y - dec$yhat)^2)
+    }
+  }
+
+  opt <- optim_multistart(
+    fn = objective,
+    par_names = par_names,
+    lower = lower,
+    upper = upper,
+    n_starts = n_starts,
+    seed = seed
+  )
+
+  p <- opt$par
+  x <- simulate_one_state(p["A"], y, block)
+
+  if (variant == "A") {
+    F <- rep(0, length(y))
+    dec <- fit_ols_skill_decoder(y, x)
+  } else if (variant == "A_C") {
+    F <- simulate_fatigue(p["C"], tau_rec = 60, block, recovery = "exp")
+    dec <- fit_ols_skill_plus_fixed_fatigue(y, x, F)
+  } else {
+    F <- simulate_fatigue(p["C"], p["tau_rec"], block, recovery = "exp")
+    dec <- fit_ols_skill_plus_fixed_fatigue(y, x, F)
+  }
+
+  # Decoder has 2 free coefficients (intercept + skill slope). Fatigue coefficient
+  # is fixed at 1. Residual sigma is counted as a fitted likelihood parameter.
+  k <- length(p) + 2 + 1
+  stats <- model_stats(y, dec$yhat, k = k)
+
+  list(
+    model = "OneState",
+    variant = variant,
+    par = p,
+    coef_decoder = dec$coef,
+    observed = y,
+    predicted = dec$yhat,
+    skill = x,
+    fatigue = F,
+    data = dat,
+    stats = stats,
+    optim = opt
+  )
+}
+```
+
+# 5. Corrected two-state SRN-style Cross / Split model
+
+This is the central correction. The **active** context state updates and the inactive state is held, matching the SRN state-space implementation.
+
+For a Maze observation:
+
+\[
+\begin{bmatrix}x_M(t+1)\\x_L(t+1)\end{bmatrix}
+=
+\begin{bmatrix}A_M & A_{cross}\\0 & 1\end{bmatrix}
+\begin{bmatrix}x_M(t)\\x_L(t)\end{bmatrix}.
+\]
+
+For a Melody observation:
+
+\[
+\begin{bmatrix}x_M(t+1)\\x_L(t+1)\end{bmatrix}
+=
+\begin{bmatrix}1 & 0\\A_{cross} & A_L\end{bmatrix}
+\begin{bmatrix}x_M(t)\\x_L(t)\end{bmatrix}.
+\]
+
+Split is the exact same simulator with \(A_{cross}=0\). Cross and Split have the same shared fatigue state and the same decoder.
+
+```{r two-state-model}
+simulate_two_state_gated <- function(A_Maze, A_cross, A_Melody, y, context) {
+  n <- length(y)
+  stopifnot(length(context) == n)
+
+  if (!all(context %in% c("Maze", "Melody"))) {
+    stop("Two-state human model accepts Maze/Melody training rows only.")
+  }
+
+  x_maze <- numeric(n + 1L)
+  x_melody <- numeric(n + 1L)
+  x_readout <- numeric(n)
+
+  # Match the SRN state-space initialization convention.
+  x_maze[1] <- y[1]
+  x_melody[1] <- y[1]
+
+  for (t in seq_len(n)) {
+    if (context[t] == "Maze") {
+
+      # Read out the currently active Maze state BEFORE updating it.
+      x_readout[t] <- x_maze[t]
+
+      # Context-gated update: Maze evolves; Melody is held.
+      x_maze[t + 1L] <-
+        A_Maze * x_maze[t] +
+        A_cross * x_melody[t]
+
+      x_melody[t + 1L] <- x_melody[t]
+
+    } else {
+
+      # Read out the currently active Melody state BEFORE updating it.
+      x_readout[t] <- x_melody[t]
+
+      # Context-gated update: Melody evolves; Maze is held.
+      x_melody[t + 1L] <-
+        A_Melody * x_melody[t] +
+        A_cross * x_maze[t]
+
+      x_maze[t + 1L] <- x_maze[t]
+    }
+  }
+
+  list(
+    x_readout = x_readout,
+    x_maze = x_maze[seq_len(n)],
+    x_melody = x_melody[seq_len(n)]
+  )
+}
+
+
+fit_two_state <- function(
+  df,
+  model = c("Cross", "Split"),
+  n_starts = N_STARTS,
+  seed = 20260918,
+  required_start = NULL
+) {
+
+  model <- match.arg(model)
+
+  dat <- df %>%
+    arrange(block_index, sequenceNumber)
+
+  y <- as.numeric(dat$meanRT)
+  context <- as.character(dat$context)
+  block <- as.integer(dat$block_index)
+
+  if (!all(context %in% c("Maze", "Melody"))) {
+    stop("fit_two_state is only defined for Maze/Melody alternating training.")
+  }
+
+
+  # ------------------------------------------------------------
+  # Define model-specific nonlinear parameters
+  # ------------------------------------------------------------
+
+  if (model == "Cross") {
+
+    par_names <- c(
+      "A_Maze",
+      "A_cross",
+      "A_Melody",
+      "C",
+      "tau_rec"
+    )
+
+    lower <- c(
+      BOUNDS$A[1],
+      BOUNDS$A_cross[1],
+      BOUNDS$A[1],
+      BOUNDS$C[1],
+      BOUNDS$tau_rec[1]
+    )
+
+    upper <- c(
+      BOUNDS$A[2],
+      BOUNDS$A_cross[2],
+      BOUNDS$A[2],
+      BOUNDS$C[2],
+      BOUNDS$tau_rec[2]
+    )
+
+    objective <- function(p) {
+
+      names(p) <- par_names
+
+      sim <- simulate_two_state_gated(
+        A_Maze = p["A_Maze"],
+        A_cross = p["A_cross"],
+        A_Melody = p["A_Melody"],
+        y = y,
+        context = context
+      )
+
+      F <- simulate_fatigue(
+        C = p["C"],
+        tau_rec = p["tau_rec"],
+        block_index = block,
+        recovery = "exp"
+      )
+
+      dec <- fit_ols_skill_plus_fixed_fatigue(
+        y,
+        sim$x_readout,
+        F
+      )
+
+      sum((y - dec$yhat)^2)
+    }
+
+  } else {
+
+    par_names <- c(
+      "A_Maze",
+      "A_Melody",
+      "C",
+      "tau_rec"
+    )
+
+    lower <- c(
+      BOUNDS$A[1],
+      BOUNDS$A[1],
+      BOUNDS$C[1],
+      BOUNDS$tau_rec[1]
+    )
+
+    upper <- c(
+      BOUNDS$A[2],
+      BOUNDS$A[2],
+      BOUNDS$C[2],
+      BOUNDS$tau_rec[2]
+    )
+
+    objective <- function(p) {
+
+      names(p) <- par_names
+
+      sim <- simulate_two_state_gated(
+        A_Maze = p["A_Maze"],
+        A_cross = 0,
+        A_Melody = p["A_Melody"],
+        y = y,
+        context = context
+      )
+
+      F <- simulate_fatigue(
+        C = p["C"],
+        tau_rec = p["tau_rec"],
+        block_index = block,
+        recovery = "exp"
+      )
+
+      dec <- fit_ols_skill_plus_fixed_fatigue(
+        y,
+        sim$x_readout,
+        F
+      )
+
+      sum((y - dec$yhat)^2)
+    }
+  }
+
+
+  # ------------------------------------------------------------
+  # Ordinary deterministic multistart optimization
+  # ------------------------------------------------------------
+
+  opt <- optim_multistart(
+    fn = objective,
+    par_names = par_names,
+    lower = lower,
+    upper = upper,
+    n_starts = n_starts,
+    seed = seed
+  )
+
+
+  # ------------------------------------------------------------
+  # REQUIRED NESTED-MODEL START
+  #
+  # For Cross, required_start will normally be the fitted Split
+  # solution with A_cross inserted as exactly zero.
+  #
+  # We:
+  #   1. evaluate that point exactly;
+  #   2. optimize starting from that point;
+  #   3. retain whichever candidate has the smallest RSS.
+  #
+  # This guarantees that Cross can never fit worse than Split.
+  # ------------------------------------------------------------
+
+  if (!is.null(required_start)) {
+
+    required_start <- required_start[par_names]
+
+    if (
+      any(!is.finite(required_start)) ||
+      any(required_start < lower) ||
+      any(required_start > upper)
+    ) {
+      stop("required_start is invalid or outside parameter bounds.")
+    }
+
+    required_start <- as.numeric(required_start)
+    names(required_start) <- par_names
+
+    # Exact objective at the nested boundary.
+    required_value <- objective(required_start)
+
+    if (is.finite(required_value) && required_value < opt$value) {
+      opt$par <- required_start
+      opt$value <- required_value
+      opt$best_start <- "required_exact_boundary"
+    }
+
+    # Also let the optimizer move away from the Split boundary
+    # if positive cross-talk improves the fit.
+    required_opt <- tryCatch(
+      optim(
+        par = required_start,
+        fn = objective,
+        method = "L-BFGS-B",
+        lower = lower,
+        upper = upper,
+        control = list(maxit = 100000)
+      ),
+      error = function(e) NULL
+    )
+
+    if (
+      !is.null(required_opt) &&
+      is.finite(required_opt$value) &&
+      required_opt$value < opt$value
+    ) {
+      opt <- required_opt
+      opt$par <- setNames(
+        as.numeric(opt$par),
+        par_names
+      )
+      opt$best_start <- "required_boundary_optimized"
+    }
+  }
+
+
+  # ------------------------------------------------------------
+  # Reconstruct best-fitting model
+  # ------------------------------------------------------------
+
+  p <- opt$par
+  names(p) <- par_names
+
+  if (model == "Cross") {
+
+    sim <- simulate_two_state_gated(
+      A_Maze = p["A_Maze"],
+      A_cross = p["A_cross"],
+      A_Melody = p["A_Melody"],
+      y = y,
+      context = context
+    )
+
+  } else {
+
+    sim <- simulate_two_state_gated(
+      A_Maze = p["A_Maze"],
+      A_cross = 0,
+      A_Melody = p["A_Melody"],
+      y = y,
+      context = context
+    )
+  }
+
+  F <- simulate_fatigue(
+    C = p["C"],
+    tau_rec = p["tau_rec"],
+    block_index = block,
+    recovery = "exp"
+  )
+
+  dec <- fit_ols_skill_plus_fixed_fatigue(
+    y,
+    sim$x_readout,
+    F
+  )
+
+
+  # Decoder:
+  #   intercept + skill slope
+  #
+  # Fatigue coefficient is fixed at 1.
+  #
+  # Residual sigma is counted as a likelihood parameter.
+  k <- length(p) + 2 + 1
+
+  stats <- model_stats(
+    y,
+    dec$yhat,
+    k = k
+  )
+
+
+  list(
+    model = model,
+    par = p,
+    coef_decoder = dec$coef,
+    observed = y,
+    predicted = dec$yhat,
+    skill = sim$x_readout,
+    x_maze = sim$x_maze,
+    x_melody = sim$x_melody,
+    fatigue = F,
+    context = context,
+    data = dat,
+    stats = stats,
+    optim = opt
+  )
+}
+
+
+fit_lump_alternating <- function(
+  df,
+  n_starts = N_STARTS,
+  seed = 20260918
+) {
+
+  fit <- fit_one_state(
+    df,
+    variant = "A_C_tau",
+    n_starts = n_starts,
+    seed = seed
+  )
+
+  fit$model <- "Lump"
+  fit
+}
+
+```
+# 6. Unit tests: scientific contracts
+
+These tests run before any inferential model comparison. A failure stops the document.
+
+```{r unit-tests}
+assert_close <- function(x, y, tol = 1e-10, label = "values") {
+  if (max(abs(x - y), na.rm = TRUE) > tol) {
+    stop("Unit test failed for ", label, ".")
+  }
+}
+
+toy_y <- rep(5000, 8)
+toy_context <- c("Maze", "Maze", "Melody", "Melody", "Maze", "Maze", "Melody", "Melody")
+
+# Split: practicing Maze cannot modify the inactive Melody state and vice versa.
+toy_split <- simulate_two_state_gated(0.90, 0, 0.80, toy_y, toy_context)
+
+# After first Maze observation, Melody is held exactly.
+if (toy_split$x_melody[2] != toy_split$x_melody[1]) {
+  stop("Split contract failed: Maze practice changed inactive Melody state.")
+}
+
+# At the first Melody observation (t=3), Maze is held into t=4.
+if (toy_split$x_maze[4] != toy_split$x_maze[3]) {
+  stop("Split contract failed: Melody practice changed inactive Maze state.")
+}
+
+# Cross with A_cross = 0 must be numerically identical to Split.
+toy_cross0 <- simulate_two_state_gated(0.90, 0, 0.80, toy_y, toy_context)
+assert_close(toy_split$x_readout, toy_cross0$x_readout, label = "Cross(Across=0) == Split")
+assert_close(toy_split$x_maze, toy_cross0$x_maze, label = "Maze state nesting")
+assert_close(toy_split$x_melody, toy_cross0$x_melody, label = "Melody state nesting")
+
+# A positive cross term must affect the active state while the inactive state is held.
+toy_cross <- simulate_two_state_gated(0.85, 0.10, 0.80, toy_y, toy_context)
+if (isTRUE(all.equal(toy_cross$x_readout, toy_split$x_readout))) {
+  stop("Cross contract failed: positive A_cross had no effect.")
+}
+if (toy_cross$x_melody[2] != toy_cross$x_melody[1]) {
+  stop("Cross contract failed: inactive state changed directly during Maze practice.")
+}
+
+# NoContext is intentionally not accepted by the two-state simulator.
+noctx_error <- tryCatch({
+  simulate_two_state_gated(0.9, 0, 0.9, rep(5000, 2), c("NoContext", "NoContext"))
+  FALSE
+}, error = function(e) TRUE)
+if (!noctx_error) stop("NoContext contract failed: two-state model accepted NoContext.")
+
+cat("All scientific-contract unit tests passed.\n")
+```
+
+# 7. Re-establish parameter necessity in one-state conditions
+
+The historical model lineage tested whether ordinary acquisition requires: (i) a skill-learning state, (ii) within-block fatigue, and (iii) incomplete fatigue recovery across breaks. We re-run that logic on the corrected 10-block training window and corrected fatigue parameterization.
+
+Nested sequence:
+
+1. **Null:** intercept only.
+2. **A:** one decaying skill state.
+3. **A + C:** skill + within-block fatigue with the historical null recovery constant fixed at `tau_rec = 60 s`.
+4. **A + C + tau:** skill + fatigue with `tau_rec` freely estimated.
+
+This preserves the *logic* of the supplement's original stepwise necessity analysis (null values `A = 1`, `C = 0`, `tau_rec = 60`) while using the corrected timing, 10-block training window, and identifiable fatigue scaling.
+
+```{r single-context-necessity}
+
+# ------------------------------------------------------------
+# Parameter sufficiency / necessity is estimated ONLY from the
+# independently trained NoContext group.
+#
+# Maze and Melody are NOT used to decide which nuisance
+# parameters belong in the human state-space model.
+# ------------------------------------------------------------
+
+if (is.null(no_context)) {
+  stop(
+    paste0(
+      "NoContext data were not found. ",
+      "Parameter sufficiency tests are intentionally defined ",
+      "ONLY on the independently trained NoContext condition."
+    )
+  )
+}
+
+single_datasets <- list(
+  NoContext = no_context,
+  Maze = maze,
+  Melody = melody
+)
+
+single_variants <- c(
+  "null",
+  "A",
+  "A_C",
+  "A_C_tau"
+)
+
+
+single_fits <- purrr::imap(
+  single_datasets,
+  function(dat, dataset_name) {
+
+    purrr::set_names(
+      lapply(
+        seq_along(single_variants),
+        function(i) {
+
+          fit_one_state(
+            dat,
+            variant = single_variants[i],
+            seed = 20260918 + i
+          )
+        }
+      ),
+      single_variants
+    )
+  }
+)
+
+
+single_necessity_table <- purrr::imap_dfr(
+  single_fits,
+  function(fits, dataset_name) {
+
+    purrr::imap_dfr(
+      fits,
+      function(fit, variant_name) {
+
+        fit$stats %>%
+          mutate(
+            dataset = dataset_name,
+            variant = variant_name,
+            .before = 1
+          )
+      }
+    ) %>%
+      arrange(BIC) %>%
+      mutate(
+        delta_BIC = BIC - min(BIC)
+      )
+  }
+)
+
+
+cat(
+  "\n=== NoContext-only parameter sufficiency test ===\n"
+)
+
+print(
+  single_necessity_table %>%
+    select(
+      dataset,
+      variant,
+      BIC,
+      delta_BIC,
+      RMSE,
+      R2
+    )
+)
+
+write_csv(
+  single_necessity_table,
+  file.path(
+    OUTPUT_DIR,
+    "no_context_parameter_necessity.csv"
+  )
+)
+
+
+single_param_table <- purrr::imap_dfr(
+  single_fits,
+  function(fits, dataset_name) {
+
+    purrr::imap_dfr(
+      fits,
+      function(fit, variant_name) {
+
+        tibble(
+          dataset = dataset_name,
+          variant = variant_name,
+          parameter = names(fit$par),
+          estimate = as.numeric(fit$par)
+        )
+      }
+    )
+  }
+)
+
+
+print(single_param_table)
+
+write_csv(
+  single_param_table,
+  file.path(
+    OUTPUT_DIR,
+    "no_context_parameter_estimates.csv"
+  )
+)
+```
+
+## Leave-one-parameter-out necessity check
+
+The supplement treated the leave-one-parameter-out analysis as the complementary necessity test. We preserve that logic here. When fatigue is absent (`C = 0`), `tau_rec` has no observable effect and is therefore **not counted as a free parameter**.
+
+```{r single-context-ablation}
+fit_one_state_minus_A <- function(df, n_starts = N_STARTS, seed = 20260918) {
+  dat <- df %>% arrange(block_index, sequenceNumber)
+  y <- as.numeric(dat$meanRT)
+  block <- as.integer(dat$block_index)
+
+  par_names <- c("C", "tau_rec")
+  lower <- c(BOUNDS$C[1], BOUNDS$tau_rec[1])
+  upper <- c(BOUNDS$C[2], BOUNDS$tau_rec[2])
+
+  objective <- function(p) {
+    names(p) <- par_names
+    x <- simulate_one_state(1.0, y, block)
+    F <- simulate_fatigue(p["C"], p["tau_rec"], block, recovery = "exp")
+    dec <- fit_ols_skill_plus_fixed_fatigue(y, x, F)
+    sum((y - dec$yhat)^2)
+  }
+
+  opt <- optim_multistart(
+    objective, par_names, lower, upper,
+    n_starts = n_starts, seed = seed
+  )
+  p <- opt$par
+  x <- simulate_one_state(1.0, y, block)
+  F <- simulate_fatigue(p["C"], p["tau_rec"], block, recovery = "exp")
+  dec <- fit_ols_skill_plus_fixed_fatigue(y, x, F)
+
+  # C + tau + two decoder coefficients + residual sigma.
+  stats <- model_stats(y, dec$yhat, k = 2 + 2 + 1)
+
+  list(
+    model = "OneState_minus_A",
+    par = p,
+    coef_decoder = dec$coef,
+    observed = y,
+    predicted = dec$yhat,
+    skill = x,
+    fatigue = F,
+    data = dat,
+    stats = stats,
+    optim = opt
+  )
+}
+
+single_ablation_fits <- purrr::imap(
+  single_datasets,
+  function(dat, dataset_name) {
+    list(
+      full = fit_one_state(dat, "A_C_tau", seed = 20264001),
+      minus_A = fit_one_state_minus_A(dat, seed = 20264002),
+      # With C fixed to zero, tau_rec is structurally irrelevant; this reduces
+      # to the skill-only A model.
+      minus_C = fit_one_state(dat, "A", seed = 20264003),
+      # Historical null value for recovery was tau_rec = 60 s.
+      minus_tau = fit_one_state(dat, "A_C", seed = 20264004)
+    )
+  }
+)
+
+single_ablation_table <- purrr::imap_dfr(
+  single_ablation_fits,
+  function(fits, dataset_name) {
+    purrr::imap_dfr(
+      fits,
+      function(fit, ablation_name) {
+        fit$stats %>%
+          mutate(
+            dataset = dataset_name,
+            ablation = ablation_name,
+            .before = 1
+          )
+      }
+    ) %>%
+      mutate(
+        full_BIC = BIC[ablation == "full"][1],
+        delta_BIC_vs_full = BIC - full_BIC
+      )
+  }
+)
+
+print(single_ablation_table)
+write_csv(single_ablation_table, file.path(OUTPUT_DIR, "single_context_leave_one_out_ablation.csv"))
+```
+
+```{r single-context-fit-plot, fig.height=8}
+best_single_fits <- purrr::imap(
+  single_fits,
+  function(fits, dataset_name) {
+    bics <- sapply(fits, function(x) x$stats$BIC)
+    fits[[which.min(bics)]]
+  }
+)
+
+single_plot_df <- purrr::imap_dfr(
+  best_single_fits,
+  function(fit, dataset_name) {
+    fit$data %>%
+      arrange(block_index, sequenceNumber) %>%
+      transmute(
+        dataset = dataset_name,
+        index = row_number(),
+        block_index,
+        sequenceNumber,
+        observed = fit$observed,
+        predicted = fit$predicted,
+        se = if ("se" %in% names(fit$data)) fit$data$se else NA_real_
+      )
+  }
+)
+
+p_single_best <- ggplot(single_plot_df, aes(x = index)) +
+  geom_errorbar(
+    aes(ymin = observed - se, ymax = observed + se),
+    width = 0,
+    color = "grey70",
+    na.rm = TRUE
+  ) +
+  geom_point(aes(y = observed), alpha = 0.60, size = 1.8) +
+  geom_line(aes(y = predicted), linewidth = 1.2) +
+  facet_wrap(~ dataset, scales = "free_y") +
+  labs(x = "Analyzed sequence", y = "Sequence RT (ms)") +
+  theme_minimal(base_size = 14) +
+  theme(panel.grid.minor = element_blank())
+
+p_single_best
+
+ggsave(
+  file.path(OUTPUT_DIR, "single_context_best_fits.png"),
+  p_single_best, width = 14, height = 8, dpi = 200
+)
+```
+
+# 8. Corrected Lump / Cross / Split comparison in Maze-Melody
+
+All three architectures are fit separately to each counterbalance. Their likelihoods and parameter counts are then summed before calculating one combined BIC. We do **not** sum counterbalance-specific BIC values.
+
+```{r alternating-model-comparison}
+alt_by_cb <- split(alt, alt$counterBalance)
+
+fit_alt_family_one_cb <- function(dat, cb_name) {
+
+  # ------------------------------------------------------------
+  # Fit Split FIRST.
+  #
+  # Cross must contain this exact solution at A_cross = 0.
+  # ------------------------------------------------------------
+
+  split_fit <- fit_two_state(
+    dat,
+    model = "Split",
+    seed = 20263000 + seed_offset(cb_name)
+  )
+
+
+  # Convert fitted Split parameters into the corresponding
+  # point in Cross parameter space.
+split_as_cross_start <- c(
+  A_Maze = unname(split_fit$par["A_Maze"]),
+  A_cross = 0,
+  A_Melody = unname(split_fit$par["A_Melody"]),
+  C = unname(split_fit$par["C"]),
+  tau_rec = unname(split_fit$par["tau_rec"])
+)
+
+
+  cross_fit <- fit_two_state(
+    dat,
+    model = "Cross",
+    seed = 20262000 + seed_offset(cb_name),
+    required_start = split_as_cross_start
+  )
+
+
+  lump_fit <- fit_lump_alternating(
+    dat,
+    seed = 20261000 + seed_offset(cb_name)
+  )
+
+
+  # ------------------------------------------------------------
+  # HARD NESTING CONTRACT
+  #
+  # Cross contains Split at A_cross = 0.
+  # Therefore Cross's best RSS may be equal to or lower than
+  # Split's RSS, but NEVER higher except for floating-point noise.
+  # ------------------------------------------------------------
+
+  split_rss <- split_fit$stats$RSS[[1]]
+  cross_rss <- cross_fit$stats$RSS[[1]]
+
+  tolerance <- 1e-7 * max(
+    1,
+    abs(split_rss)
+  )
+
+  if (cross_rss > split_rss + tolerance) {
+
+    stop(
+      paste0(
+        "\nNESTING CONTRACT VIOLATED for counterbalance ",
+        cb_name,
+        ".\n",
+        "Split RSS = ", signif(split_rss, 10),
+        "\nCross RSS = ", signif(cross_rss, 10),
+        "\nCross must contain Split exactly at A_cross = 0."
+      )
+    )
+  }
+
+
+  list(
+    Lump = lump_fit,
+    Cross = cross_fit,
+    Split = split_fit
+  )
+}
+
+
+alt_fits <- purrr::imap(
+  alt_by_cb,
+  fit_alt_family_one_cb
+)
+
+
+# ------------------------------------------------------------
+# Save an explicit nesting audit.
+# ------------------------------------------------------------
+
+cross_split_nesting_audit <- purrr::imap_dfr(
+  alt_fits,
+  function(fits, cb_name) {
+
+    tibble(
+      counterBalance = cb_name,
+
+      split_RSS =
+        fits$Split$stats$RSS[[1]],
+
+      cross_RSS =
+        fits$Cross$stats$RSS[[1]],
+
+      cross_minus_split_RSS =
+        fits$Cross$stats$RSS[[1]] -
+        fits$Split$stats$RSS[[1]],
+
+      fitted_A_cross =
+        unname(fits$Cross$par["A_cross"]),
+
+      nesting_pass =
+        fits$Cross$stats$RSS[[1]] <=
+        fits$Split$stats$RSS[[1]] +
+        1e-7 *
+        max(
+          1,
+          abs(fits$Split$stats$RSS[[1]])
+        )
+    )
+  }
+)
+
+
+print(cross_split_nesting_audit)
+
+write_csv(
+  cross_split_nesting_audit,
+  file.path(
+    OUTPUT_DIR,
+    "cross_split_nesting_audit.csv"
+  )
+)
+
+alt_cb_stats <- purrr::imap_dfr(
+  alt_fits,
+  function(model_list, cb_name) {
+    purrr::imap_dfr(
+      model_list,
+      function(fit, model_name) {
+        fit$stats %>%
+          mutate(
+            counterBalance = cb_name,
+            counterBalance_label = unique(fit$data$counterBalance_label)[1],
+            model = model_name,
+            .before = 1
+          )
+      }
+    )
+  }
+)
+
+print(alt_cb_stats)
+write_csv(alt_cb_stats, file.path(OUTPUT_DIR, "alternating_counterbalance_fit_stats.csv"))
+
+combine_counterbalance_stats <- function(stats_df) {
+  stats_df %>%
+    group_by(model) %>%
+    summarise(
+      N = sum(N),
+      k = sum(k),
+      logLik = sum(logLik),
+      RSS = sum(RSS),
+      .groups = "drop"
+    ) %>%
+    mutate(
+      BIC = k * log(N) - 2 * logLik,
+      AIC = 2 * k - 2 * logLik,
+      AICc = if_else(
+        N > k + 1,
+        AIC + (2 * k * (k + 1)) / (N - k - 1),
+        NA_real_
+      )
+    ) %>%
+    arrange(BIC) %>%
+    mutate(
+      model_code = recode(model, Lump = "M1", Cross = "M2", Split = "M3"),
+      delta_BIC = BIC - min(BIC)
+    )
+}
+
+alt_combined_stats <- combine_counterbalance_stats(alt_cb_stats)
+print(alt_combined_stats)
+write_csv(alt_combined_stats, file.path(OUTPUT_DIR, "alternating_combined_model_comparison.csv"))
+
+alt_param_table <- purrr::imap_dfr(
+  alt_fits,
+  function(model_list, cb_name) {
+    purrr::imap_dfr(
+      model_list,
+      function(fit, model_name) {
+        tibble(
+          counterBalance = cb_name,
+          counterBalance_label = unique(fit$data$counterBalance_label)[1],
+          model = model_name,
+          model_code = recode(model_name, Lump = "M1", Cross = "M2", Split = "M3"),
+          parameter = names(fit$par),
+          estimate = as.numeric(fit$par)
+        )
+      }
+    )
+  }
+)
+print(alt_param_table)
+write_csv(alt_param_table, file.path(OUTPUT_DIR, "alternating_parameter_estimates.csv"))
+```
+
+```{r bic-plot, fig.height=6}
+p_bic <- alt_combined_stats %>%
+  mutate(model = factor(model, levels = c("Lump", "Cross", "Split"))) %>%
+  ggplot(aes(x = model, y = BIC)) +
+  geom_col(width = 0.65) +
+  labs(x = NULL, y = "Combined BIC") +
+  theme_minimal(base_size = 15) +
+  theme(panel.grid.major.x = element_blank(), panel.grid.minor = element_blank())
+
+p_bic
+ggsave(file.path(OUTPUT_DIR, "alternating_model_bic.png"), p_bic, width = 8, height = 6, dpi = 200)
+```
+
+# 9. Absolute-fit diagnostic before interpreting BIC
+
+A model-selection winner is not scientifically useful if all models visibly miss the averaged behavioral trajectory. This figure therefore comes before any substantive interpretation.
+
+```{r alternating-fit-overlay, fig.height=9}
+alt_overlay <- purrr::imap_dfr(
+  alt_fits,
+  function(model_list, cb_name) {
+    purrr::imap_dfr(
+      model_list,
+      function(fit, model_name) {
+        fit$data %>%
+          arrange(block_index, sequenceNumber) %>%
+          transmute(
+            counterBalance = cb_name,
+            counterBalance_label = unique(counterBalance_label),
+            model = model_name,
+            index = row_number(),
+            block_index,
+            sequenceNumber,
+            context,
+            observed = fit$observed,
+            predicted = fit$predicted
+          )
+      }
+    )
+  }
+)
+
+p_alt_overlay <- ggplot(alt_overlay, aes(x = index)) +
+  geom_point(aes(y = observed, color = context), alpha = 0.25, size = 1.4) +
+  geom_line(aes(y = predicted, color = context, group = interaction(model, block_index)), linewidth = 1.0) +
+  facet_grid(model ~ counterBalance_label, scales = "free_y") +
+  scale_color_manual(values = c(Maze = "blue", Melody = "red")) +
+  labs(x = "Analyzed sequence", y = "Sequence RT (ms)", color = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(
+    legend.position = "top",
+    panel.grid.minor = element_blank()
+  )
+
+p_alt_overlay
+ggsave(file.path(OUTPUT_DIR, "alternating_absolute_fit_overlay.png"), p_alt_overlay, width = 14, height = 10, dpi = 200)
+```
+
+# 10. Latent-state diagnostic
+
+This is a direct check that the corrected Split model actually produces distinct Maze and Melody trajectories and that Cross does not exploit an explosive solution.
+
+```{r latent-state-diagnostic, fig.height=8}
+latent_df <- purrr::imap_dfr(
+  alt_fits,
+  function(model_list, cb_name) {
+    bind_rows(
+      purrr::map_dfr(c("Cross", "Split"), function(model_name) {
+        fit <- model_list[[model_name]]
+        tibble(
+          counterBalance_label = unique(fit$data$counterBalance_label)[1],
+          model = model_name,
+          index = seq_along(fit$x_maze),
+          Maze_state = fit$x_maze,
+          Melody_state = fit$x_melody
+        ) %>%
+          pivot_longer(
+            cols = c(Maze_state, Melody_state),
+            names_to = "state",
+            values_to = "value"
+          )
+      })
+    )
+  }
+)
+
+p_latent <- ggplot(latent_df, aes(x = index, y = value, color = state)) +
+  geom_line(linewidth = 1) +
+  facet_grid(model ~ counterBalance_label, scales = "free_y") +
+  labs(x = "Analyzed sequence", y = "Latent skill state", color = NULL) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "top", panel.grid.minor = element_blank())
+
+p_latent
+ggsave(file.path(OUTPUT_DIR, "alternating_latent_states.png"), p_latent, width = 14, height = 8, dpi = 200)
+```
+
+# 11. Residual bootstrap for the corrected best-fitting M3 / Split model
+
+This reproduces the plotting logic that was at the bottom of the historical script, but now uses the **corrected SRN-style Split model**, the **first 10 training blocks**, one shared fatigue process, and one shared decoder class.
+
+Because the state-space input is already an averaged trajectory, this is a **residual bootstrap of the averaged trace**, not a participant bootstrap. Residuals are resampled within block position so that the within-block error structure is not completely destroyed.
+
+```{r bootstrap-helpers}
+make_residual_boot_data <- function(fit, block_by_position = TRUE, center_resid = TRUE) {
+  dat <- fit$data %>% arrange(block_index, sequenceNumber)
+  resid <- fit$observed - fit$predicted
+
+  if (center_resid) resid <- resid - mean(resid, na.rm = TRUE)
+
+  if (block_by_position) {
+    # Preserve sequence-within-block heteroskedasticity by sampling residuals
+    # among observations with the same analyzed sequence number.
+    resid_boot <- numeric(length(resid))
+    for (s in sort(unique(dat$sequenceNumber))) {
+      idx <- which(dat$sequenceNumber == s)
+      resid_boot[idx] <- sample(resid[idx], length(idx), replace = TRUE)
+    }
+  } else {
+    resid_boot <- sample(resid, length(resid), replace = TRUE)
+  }
+
+  dat$meanRT <- fit$predicted + resid_boot
+  dat
+}
+
+bootstrap_split_predictions <- function(fit, R = BOOT_R, seed = BOOT_SEED) {
+  set.seed(seed)
+
+  purrr::map_dfr(seq_len(R), function(r) {
+    boot_dat <- make_residual_boot_data(fit)
+
+    fit_i <- tryCatch(
+      fit_two_state(
+        boot_dat,
+        model = "Split",
+        n_starts = max(8, floor(N_STARTS / 2)),
+        seed = seed + r
+      ),
+      error = function(e) NULL
+    )
+
+    if (is.null(fit_i)) return(NULL)
+
+    tibble(
+      rep = r,
+      index = seq_along(fit_i$predicted),
+      predicted = as.numeric(fit_i$predicted),
+      block_index = fit_i$data$block_index,
+      sequenceNumber = fit_i$data$sequenceNumber,
+      context = fit_i$data$context
+    )
+  })
+}
+```
+
+```{r run-split-bootstrap, cache=TRUE}
+if (RUN_BOOTSTRAP) {
+  split_boot_predictions <- purrr::imap_dfr(
+    alt_fits,
+    function(model_list, cb_name) {
+      fit <- model_list$Split
+      message("Bootstrapping corrected Split fit: ", unique(fit$data$counterBalance_label)[1])
+
+      bootstrap_split_predictions(
+        fit,
+        R = BOOT_R,
+        seed = BOOT_SEED + seed_offset(cb_name) * 100
+      ) %>%
+        mutate(
+          counterBalance = cb_name,
+          counterBalance_label = unique(fit$data$counterBalance_label)[1],
+          .before = 1
+        )
+    }
+  )
+
+  split_prediction_ci <- split_boot_predictions %>%
+    group_by(
+      counterBalance,
+      counterBalance_label,
+      index,
+      block_index,
+      sequenceNumber,
+      context
+    ) %>%
+    summarise(
+      boot_pred_mean = mean(predicted, na.rm = TRUE),
+      boot_pred_median = median(predicted, na.rm = TRUE),
+      predicted_lo = quantile(predicted, 0.025, na.rm = TRUE),
+      predicted_hi = quantile(predicted, 0.975, na.rm = TRUE),
+      n_boot = sum(is.finite(predicted)),
+      .groups = "drop"
+    )
+
+  write_csv(split_boot_predictions, file.path(OUTPUT_DIR, "split_bootstrap_predictions.csv"))
+  write_csv(split_prediction_ci, file.path(OUTPUT_DIR, "split_bootstrap_prediction_ci.csv"))
+} else {
+  split_boot_predictions <- tibble()
+  split_prediction_ci <- tibble()
+}
+```
+
+# 12. Corrected M3 figure with bootstrap confidence intervals
+
+This intentionally recreates the visual logic of the historical `M3_human_boot_fit` figure:
+
+- observed averaged RTs,
+- observed-data SE bars when available,
+- the original best-fitting corrected Split/M3 trajectory,
+- pointwise 95% residual-bootstrap intervals around the fitted trajectory,
+- separate Maze-first and Melody-first facets,
+- Maze and Melody shown with the same context colors as before.
+
+```{r corrected-m3-bootstrap-figure, fig.width=16, fig.height=8}
+# Extract original corrected Split fits.
+split_original <- purrr::imap_dfr(
+  alt_fits,
+  function(model_list, cb_name) {
+    fit <- model_list$Split
+    dat <- fit$data %>% arrange(block_index, sequenceNumber)
+
+    tibble(
+      counterBalance = cb_name,
+      counterBalance_label = unique(dat$counterBalance_label)[1],
+      index = seq_along(fit$observed),
+      block_index = dat$block_index,
+      sequenceNumber = dat$sequenceNumber,
+      context = factor(dat$context, levels = c("Maze", "Melody")),
+      observed = as.numeric(fit$observed),
+      predicted_original = as.numeric(fit$predicted),
+      observed_se = if ("se" %in% names(dat)) as.numeric(dat$se) else NA_real_,
+      trial_group = interaction(cb_name, dat$block_index, drop = TRUE)
+    )
+  }
+) %>%
+  mutate(
+    counterBalance_label = factor(
+      counterBalance_label,
+      levels = c("Maze first", "Melody first")
+    )
+  )
+
+if (RUN_BOOTSTRAP) {
+  split_ci_plot <- split_prediction_ci %>%
+    mutate(
+      context = factor(context, levels = c("Maze", "Melody")),
+      counterBalance_label = factor(
+        counterBalance_label,
+        levels = c("Maze first", "Melody first")
+      ),
+      trial_group = interaction(counterBalance, block_index, drop = TRUE)
+    )
+} else {
+  split_ci_plot <- tibble()
+}
+
+context_cols <- c(Maze = "blue", Melody = "red")
+
+M3_human_boot_fit_corrected <- ggplot() +
+  {
+    if (RUN_BOOTSTRAP) {
+      geom_ribbon(
+        data = split_ci_plot,
+        aes(
+          x = index,
+          ymin = predicted_lo,
+          ymax = predicted_hi,
+          fill = context,
+          group = trial_group
+        ),
+        alpha = 0.18,
+        color = NA
+      )
+    }
+  } +
+  geom_errorbar(
+    data = split_original %>% filter(is.finite(observed_se)),
+    aes(
+      x = index,
+      ymin = observed - observed_se,
+      ymax = observed + observed_se
+    ),
+    inherit.aes = FALSE,
+    width = 0,
+    linewidth = 0.5,
+    color = "grey60",
+    alpha = 0.60
+  ) +
+  geom_line(
+    data = split_original,
+    aes(
+      x = index,
+      y = observed,
+      color = context,
+      group = trial_group
+    ),
+    linewidth = 0.75,
+    alpha = 0.45
+  ) +
+  geom_point(
+    data = split_original,
+    aes(x = index, y = observed, color = context),
+    size = 2.8,
+    alpha = 0.70
+  ) +
+  geom_line(
+    data = split_original,
+    aes(
+      x = index,
+      y = predicted_original,
+      color = context,
+      group = trial_group
+    ),
+    linewidth = 1.8,
+    alpha = 1
+  ) +
+  facet_wrap(~ counterBalance_label, nrow = 1) +
+  scale_color_manual(values = context_cols, drop = FALSE) +
+  scale_fill_manual(values = context_cols, drop = FALSE) +
+  labs(
+    x = "Sequence",
+    y = "Sequence RT (ms)",
+    color = NULL
+  ) +
+  guides(
+    fill = "none",
+    color = guide_legend(
+      override.aes = list(linewidth = 2.5, size = 4, alpha = 1)
+    )
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "top",
+    legend.title = element_blank(),
+    legend.key.size = unit(1.4, "cm"),
+    legend.text = element_text(size = 18),
+    axis.ticks.x = element_blank(),
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.line = element_line(colour = "black", linewidth = 1.2),
+    axis.text = element_text(size = 16),
+    axis.title = element_text(size = 20),
+    strip.text = element_text(size = 18, face = "bold"),
+    plot.title = element_text(size = 22, face = "bold"),
+    plot.subtitle = element_text(size = 14)
+  )
+
+M3_human_boot_fit_corrected
+
+ggsave(
+  file.path(OUTPUT_DIR, "corrected_M3_split_bootstrap_fit.png"),
+  M3_human_boot_fit_corrected,
+  width = 16,
+  height = 8,
+  dpi = 240
+)
+
+write_csv(split_original, file.path(OUTPUT_DIR, "corrected_M3_split_original_fit.csv"))
+```
+
+# 13. Optional model-recovery check
+
+This section is off by default because it is slower. It generates noisy synthetic averaged trajectories from each corrected architecture and asks whether the full fitting pipeline recovers the generating model. Turn on with `params: run_recovery: true`.
+
+```{r optional-model-recovery, cache=TRUE}
+if (RUN_RECOVERY) {
+  generate_synthetic_from_fit <- function(fit, seed) {
+    set.seed(seed)
+    dat <- fit$data
+    sigma <- fit$stats$sigma
+    dat$meanRT <- fit$predicted + rnorm(length(fit$predicted), 0, sigma)
+    dat
+  }
+
+  recovery_rows <- vector("list", RECOVERY_R * 3)
+  row_i <- 1L
+
+  generating_models <- c("Lump", "Cross", "Split")
+
+  for (r in seq_len(RECOVERY_R)) {
+    for (gen_model in generating_models) {
+      synth_by_cb <- purrr::imap(
+        alt_fits,
+        function(model_list, cb_name) {
+          generate_synthetic_from_fit(
+            model_list[[gen_model]],
+            seed = 900000 + r * 100 + match(gen_model, generating_models) * 10 + seed_offset(cb_name)
+          )
+        }
+      )
+
+      refit_stats <- purrr::imap_dfr(
+        synth_by_cb,
+        function(dat, cb_name) {
+          fits <- list(
+            Lump = fit_lump_alternating(dat, n_starts = max(8, floor(N_STARTS / 2)), seed = 100000 + r),
+            Cross = fit_two_state(dat, "Cross", n_starts = max(8, floor(N_STARTS / 2)), seed = 200000 + r),
+            Split = fit_two_state(dat, "Split", n_starts = max(8, floor(N_STARTS / 2)), seed = 300000 + r)
+          )
+
+          purrr::imap_dfr(fits, function(fit, model_name) {
+            fit$stats %>% mutate(model = model_name, .before = 1)
+          })
+        }
+      )
+
+      combined <- combine_counterbalance_stats(refit_stats)
+      selected <- combined$model[which.min(combined$BIC)]
+
+      recovery_rows[[row_i]] <- tibble(
+        rep = r,
+        generated = gen_model,
+        selected = selected
+      )
+      row_i <- row_i + 1L
+    }
+  }
+
+  recovery_df <- bind_rows(recovery_rows)
+  recovery_confusion <- recovery_df %>%
+    count(generated, selected) %>%
+    group_by(generated) %>%
+    mutate(fraction = n / sum(n)) %>%
+    ungroup()
+
+  print(recovery_confusion)
+  write_csv(recovery_df, file.path(OUTPUT_DIR, "model_recovery_raw.csv"))
+  write_csv(recovery_confusion, file.path(OUTPUT_DIR, "model_recovery_confusion.csv"))
+}
+```
+
+
+```{r figure-4e-bic-heatmap}
+
+# 1. SRN delta-BIC values from the existing figure.
+# Corrected ordering of the two intermediate conditions.
+bic_data <- tribble(
+  ~system, ~condition,                  ~Lump, ~Cross, ~Split,
+  "SRN",   "Low-Scale",                    0, 125.6, 162.1,
+  "SRN",   "High-Scale + Low Context",     0,  72.8, 107.4,
+  "SRN",   "Low-Scale + High Context", 385.6,     0, 366.6,
+  "SRN",   "High-Scale",                457.9,     0,  38.9,
+  "Human", "Maze-Melody",               123.8,  10.4,     0
+) %>%
+  pivot_longer(
+    cols = c(Lump, Cross, Split),
+    names_to = "model",
+    values_to = "delta_BIC"
+  ) %>%
+  mutate(
+    system = factor(system, levels = c("SRN", "Human")),
+    condition = factor(condition, levels = c(
+      "Low-Scale",
+      "High-Scale + Low Context",
+      "Low-Scale + High Context",
+      "High-Scale",
+      "Maze-Melody"
+    )),
+    model = factor(model, levels = c("Split", "Cross", "Lump")),
+    label = if_else(delta_BIC == 0, "0",
+                    sprintf("%.1f", delta_BIC)),
+    text_color = if_else(delta_BIC > 280, "black", "white")
+  )
+
+p <- ggplot(bic_data, aes(condition, model, fill = delta_BIC)) +
+  geom_tile(color = "white", linewidth = 1) +
+  geom_text(aes(label = label, color = text_color), size = 30) +
+  scale_color_identity() +
+  scale_fill_gradientn(
+    colors = c("#0457FF", "#A747C9", "#FF3D40"),
+    values = scales::rescale(c(0, 200, 800)),
+    limits = c(0, 800),
+    oob = scales::squish,
+    breaks = c(0, 200, 400, 600, 800),
+    name = expression(Delta*"BIC")
+  ) +
+  scale_x_discrete(
+    labels = c(
+      "Low-Scale" = "Low-Scale",
+      "High-Scale + Low Context" = "High-Scale\n+ Low Context",
+      "Low-Scale + High Context" = "Low-Scale\n+ High Context",
+      "High-Scale" = "High-Scale",
+      "Maze-Melody" = "Maze-Melody"
+    ),
+    expand = expansion(add = 0.02)
+  ) +
+  scale_y_discrete(expand = expansion(add = 0.02)) +
+  facet_grid(. ~ system, scales = "free_x", space = "free_x") +
+  labs(x = NULL, y = NULL) +
+  theme_minimal() +
+  theme(
+    panel.grid = element_blank(),
+    panel.spacing.x = grid::unit(0.25, "cm"),
+    strip.text = element_text(size = 30, face = "bold"),
+    axis.text.x = element_text(
+      size = 24,
+      color = "black",
+      lineheight = 0.9,
+      margin = margin(t = 8)
+    ),
+    axis.text.y = element_text(size = 24, color = "black"),
+    axis.ticks = element_blank(),
+    legend.position = "right",
+    plot.background = element_rect(fill = "white", color = NA),
+    plot.margin = margin(8, 8, 8, 8)
+  )
+
+
+
+```
+
+
+# 14. Final audit summary
+
+```{r final-summary}
+cat("\n=== Corrected human state-space analysis ===\n")
+cat("Training blocks modeled:", N_TRAIN_BLOCKS, "\n")
+cat("Between-block break duration:", SHORT_BREAK_SEC, "seconds\n")
+cat("NoContext file present:", !is.null(no_context), "\n")
+cat("Bootstrap run:", RUN_BOOTSTRAP, "\n")
+
+cat("\nSingle-context nested model comparison:\n")
+print(single_necessity_table %>% select(dataset, variant, BIC, delta_BIC, RMSE, R2))
+
+cat("\nAlternating corrected Lump/Cross/Split comparison:\n")
+print(alt_combined_stats %>% select(model, N, k, BIC, delta_BIC, AICc))
+
+winner <- alt_combined_stats$model[which.min(alt_combined_stats$BIC)]
+cat("\nLowest corrected combined BIC:", winner, "\n")
+
+cat("\nIMPORTANT: NoContext, when supplied, is fit only as its own one-state training condition.\n")
+cat("It is never computed as an average of Maze and Melody states.\n")
+cat("\nAll outputs written to:\n", normalizePath(OUTPUT_DIR, mustWork = FALSE), "\n")
+```

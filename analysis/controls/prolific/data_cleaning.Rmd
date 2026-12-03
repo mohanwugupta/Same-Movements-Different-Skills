@@ -1,0 +1,272 @@
+---
+title: "mazeRT Seq Learn Rate Analysis"
+output: html_document
+date: "2022-08-14"
+---
+
+```{r setup, include=FALSE}
+library(jsonlite)
+library(tidyverse)
+library(lubridate)
+library(xtable)
+library(htmlTable)
+library(papaja)
+library(zoo)
+library(effectsize)
+library(ggpubr)
+require(RCurl)
+library(parallel)
+library(nlstools)
+library(minpack.lm)
+library(BayesFactor)
+library(gridExtra)
+
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+#Windows
+
+# MAC
+numbersRT <- read_csv("data/human/controls/prolific/preprocessed/numbersRT.csv")
+lettersRT <- read_csv("data/human/controls/prolific/preprocessed/lettersRT.csv")
+
+```
+
+```{r Error Maze Participant Removal, echo=FALSE}
+
+# numbersRT
+# both diff maze
+numbersErrors <- numbersRT %>% 
+   filter(new_trialNumber <= 15) %>%
+  group_by(ID) %>%
+  summarise(mean_error = mean(length(correct) - sum(correct)))
+
+# Calculate overall mean and standard deviation of error rates
+error_mean <- mean(numbersErrors$mean_error)
+error_sd   <- sd(numbersErrors$mean_error)
+
+# Define the threshold
+threshold <- error_mean + 2.5 * error_sd
+
+# Identify participant IDs with high error rates
+high_error_IDs <- numbersErrors %>%
+  filter(mean_error > threshold) %>%
+  pull(ID)
+
+# Remove these participants from your original dataset
+filtered_numbersRT <- numbersRT %>%
+  filter(!ID %in% high_error_IDs)
+
+
+```
+
+```{r, echo = FALSE}
+# filter based on sequence distributions
+# looking to find if there are participants who repeatedly fall outside the distributions
+
+library(dplyr)
+library(ggplot2)
+library(rlang)
+
+filter_slow_participants <- function(data, 
+                                     rt_col = "rt", 
+                                     id_col = "ID", 
+                                     trialType_col = "trialType", 
+                                     correct_col = "correct", 
+                                     exclude_trial = "warmup", 
+                                     n_sd = 2.5,
+                                     binwidth = 0.5) {
+  # Convert column names to symbols for tidy evaluation
+  rt_sym <- sym(rt_col)
+  id_sym <- sym(id_col)
+  trialType_sym <- sym(trialType_col)
+  correct_sym <- sym(correct_col)
+  
+  # Step 1: Filter out warmup trials and incorrect responses
+  filtered_data <- data %>%
+    filter(!!trialType_sym != exclude_trial,
+           !!correct_sym == 1)
+  
+  # Step 2: Compute participant-level overall mean RT
+  participant_RT <- filtered_data %>%
+    group_by(!!id_sym) %>%
+    summarize(overallMeanRT = mean(!!rt_sym, na.rm = TRUE)) %>%
+    ungroup()
+  
+  ### First Pass: Calculate initial cutoff and filter
+  group_mean <- mean(participant_RT$overallMeanRT, na.rm = TRUE)
+  group_sd   <- sd(participant_RT$overallMeanRT, na.rm = TRUE)
+  cutoff_slow <- group_mean + n_sd * group_sd
+  
+  # Filter participants below the initial cutoff
+  first_pass <- participant_RT %>%
+    filter(overallMeanRT < cutoff_slow)
+  
+  # Create first distribution plot using the provided design
+  plot_first_pass <- ggplot(participant_RT, aes(x = overallMeanRT)) +
+    geom_histogram(binwidth = binwidth, fill = "skyblue", color = "black", alpha = 0.7) +
+    geom_vline(xintercept = cutoff_slow, linetype = "dashed", color = "red", size = 1) +
+    labs(title = "Distribution of Participant RTs (Initial Filter)",
+         x = "Overall Mean RT",
+         y = "Frequency") +
+    theme_minimal()
+  
+  ### Second Pass: Recalculate cutoff on first-pass data and filter further
+  new_group_mean <- mean(first_pass$overallMeanRT, na.rm = TRUE)
+  new_group_sd   <- sd(first_pass$overallMeanRT, na.rm = TRUE)
+  new_cutoff_slow <- new_group_mean + n_sd * new_group_sd
+  
+  # Identify participants below the final cutoff
+  final_participants <- participant_RT %>%
+    filter(overallMeanRT < new_cutoff_slow) %>%
+    pull(!!id_sym)
+  
+  # Create second distribution plot using the provided design
+  plot_second_pass <- ggplot(participant_RT, aes(x = overallMeanRT)) +
+    geom_histogram(binwidth = binwidth, fill = "skyblue", color = "black", alpha = 0.7) +
+    geom_vline(xintercept = new_cutoff_slow, linetype = "dashed", color = "red", size = 1) +
+    labs(title = "Distribution of Participant RTs (Final Filter)",
+         x = "Overall Mean RT",
+         y = "Frequency") +
+    theme_minimal()
+  
+  # Filter the original data to only include participants below the final cutoff
+  data_filtered <- data %>%
+    filter(!!id_sym %in% final_participants)
+  
+  # Return a list with the filtered data and the two plots
+  return(list(filtered_data = data_filtered,
+              plot_first_pass = plot_first_pass,
+              plot_second_pass = plot_second_pass))
+}
+
+# Numbers
+resultNumbers <- filter_slow_participants(filtered_numbersRT)
+# Access the filtered data:
+numbers_clean <- resultNumbers$filtered_data
+# Display the first distribution plot:
+print(resultNumbers$plot_first_pass)
+# Display the second distribution plot:
+print(resultNumbers$plot_second_pass)
+
+
+
+write.csv(numbers_clean, "data/human/controls/prolific/cleaned/numbers_clean.csv", row.names = FALSE)
+
+```
+
+```{r Error Maze Participant Removal, echo=FALSE}
+
+# lettersRT
+# both diff maze
+lettersErrors <- lettersRT %>% 
+   filter(new_trialNumber <= 15) %>%
+  group_by(ID) %>%
+  summarise(mean_error = mean(length(correct) - sum(correct)))
+
+# Calculate overall mean and standard deviation of error rates
+error_mean <- mean(lettersErrors$mean_error)
+error_sd   <- sd(lettersErrors$mean_error)
+
+# Define the threshold
+threshold <- error_mean + 2.5 * error_sd
+
+# Identify participant IDs with high error rates
+high_error_IDs <- lettersErrors %>%
+  filter(mean_error > threshold) %>%
+  pull(ID)
+
+# Remove these participants from your original dataset
+filtered_lettersRT <- lettersRT %>%
+  filter(!ID %in% high_error_IDs)
+
+
+```
+
+```{r, echo = FALSE}
+# filter based on sequence distributions
+# looking to find if there are participants who repeatedly fall outside the distributions
+
+filter_slow_participants <- function(data, 
+                                     rt_col = "rt", 
+                                     id_col = "ID", 
+                                     trialType_col = "trialType", 
+                                     correct_col = "correct", 
+                                     exclude_trial = "warmup", 
+                                     n_sd = 2.5,
+                                     binwidth = 0.5) {
+  # Convert column names to symbols for tidy evaluation
+  rt_sym <- sym(rt_col)
+  id_sym <- sym(id_col)
+  trialType_sym <- sym(trialType_col)
+  correct_sym <- sym(correct_col)
+  
+  # Step 1: Filter out warmup trials and incorrect responses
+  filtered_data <- data %>%
+    filter(!!trialType_sym != exclude_trial,
+           !!correct_sym == 1)
+  
+  # Step 2: Compute participant-level overall mean RT
+  participant_RT <- filtered_data %>%
+    group_by(!!id_sym) %>%
+    summarize(overallMeanRT = mean(!!rt_sym, na.rm = TRUE)) %>%
+    ungroup()
+  
+  ### First Pass: Calculate initial cutoff and filter
+  group_mean <- mean(participant_RT$overallMeanRT, na.rm = TRUE)
+  group_sd   <- sd(participant_RT$overallMeanRT, na.rm = TRUE)
+  cutoff_slow <- group_mean + n_sd * group_sd
+  
+  # Filter participants below the initial cutoff
+  first_pass <- participant_RT %>%
+    filter(overallMeanRT < cutoff_slow)
+  
+  # Create first distribution plot using the provided design
+  plot_first_pass <- ggplot(participant_RT, aes(x = overallMeanRT)) +
+    geom_histogram(binwidth = binwidth, fill = "skyblue", color = "black", alpha = 0.7) +
+    geom_vline(xintercept = cutoff_slow, linetype = "dashed", color = "red", size = 1) +
+    labs(title = "Distribution of Participant RTs (Initial Filter)",
+         x = "Overall Mean RT",
+         y = "Frequency") +
+    theme_minimal()
+  
+  ### Second Pass: Recalculate cutoff on first-pass data and filter further
+  new_group_mean <- mean(first_pass$overallMeanRT, na.rm = TRUE)
+  new_group_sd   <- sd(first_pass$overallMeanRT, na.rm = TRUE)
+  new_cutoff_slow <- new_group_mean + n_sd * new_group_sd
+  
+  # Identify participants below the final cutoff
+  final_participants <- participant_RT %>%
+    filter(overallMeanRT < new_cutoff_slow) %>%
+    pull(!!id_sym)
+  
+  # Create second distribution plot using the provided design
+  plot_second_pass <- ggplot(participant_RT, aes(x = overallMeanRT)) +
+    geom_histogram(binwidth = binwidth, fill = "skyblue", color = "black", alpha = 0.7) +
+    geom_vline(xintercept = new_cutoff_slow, linetype = "dashed", color = "red", size = 1) +
+    labs(title = "Distribution of Participant RTs (Final Filter)",
+         x = "Overall Mean RT",
+         y = "Frequency") +
+    theme_minimal()
+  
+  # Filter the original data to only include participants below the final cutoff
+  data_filtered <- data %>%
+    filter(!!id_sym %in% final_participants)
+  
+  # Return a list with the filtered data and the two plots
+  return(list(filtered_data = data_filtered,
+              plot_first_pass = plot_first_pass,
+              plot_second_pass = plot_second_pass))
+}
+
+# letters
+resultletters <- filter_slow_participants(filtered_lettersRT)
+# Access the filtered data:
+letters_clean <- resultletters$filtered_data
+# Display the first distribution plot:
+print(resultletters$plot_first_pass)
+# Display the second distribution plot:
+print(resultletters$plot_second_pass)
+
+
+write.csv(letters_clean, "data/human/controls/prolific/cleaned/letters_clean.csv", row.names = FALSE)
+
+```

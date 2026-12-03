@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "human": {
+    "primary_window": {
+      "version": "human-window-v2-2026-11-23",
+      "chronological_acquisition_blocks": 10,
+      "selector": "repro.human_window.select_acquisition_window",
+      "rule": "First ten physical blocks per participant in original raw event order, before arithmetic/retention; numeric trial labels do not select the window",
+      "exclusions": "Original full-task participant exclusions run before window selection",
+      "sequence_zero": "Preserved in selected keypresses; removed only where the original downstream analysis removes it",
+      "transition_boundaries": 9
+    },
+    "sequences_per_block": 10,
+    "analyzed_sequences_per_block": 9,
+    "break_seconds": 10,
+    "model_n_starts": 24,
+    "model_global_seed": 20260918,
+    "bootstrap_replicates": 500,
+    "bootstrap_seed": 123,
+    "recovery_enabled": false,
+    "recovery_replicates": 100,
+    "bounds": {
+      "A": [
+        0.6,
+        0.999
+      ],
+      "A_cross": [
+        0,
+        0.5
+      ],
+      "C": [
+        0,
+        5000
+      ],
+      "tau_rec": [
+        0,
+        3600
+      ]
+    },
+    "cross_stability_guard": {
+      "declared_enabled_in_source": true,
+      "sum_max": 0.999,
+      "used_by_fitting_code": false
+    },
+    "behavioral_NoContext_source": "data/human/controls/prolific/cleaned/letters_clean.csv",
+    "model_NoContext_cohort": "Prolific No Context, 38 participants",
+    "model_NoContext_source": "data/human/controls/prolific/cleaned/letters_clean.csv",
+    "acquisition_blocks": 10,
+    "prediction_bootstrap_enabled": false
+  },
+  "srn": {
+    "sequence": [
+      0,
+      1,
+      2,
+      0,
+      3,
+      1,
+      2,
+      3
+    ],
+    "vocab_size": 4,
+    "hidden_dim": 6,
+    "sigma": 0.7,
+    "learning_rate": 0.005,
+    "context_alpha": 1,
+    "weight_scales": [
+      0.02,
+      2
+    ],
+    "context_weight_scales": [
+      0.02,
+      2
+    ],
+    "bias_initialization": 0,
+    "participant_seed": "42 + sorted participant index; reused across conditions",
+    "sweep_epochs": 500,
+    "sweep_block_size": 10,
+    "sweep_seeds_1d": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "sweep_seeds_joint": [
+      0,
+      1
+    ],
+    "weight_grid": {
+      "spacing": "log10",
+      "start": 0.01,
+      "stop": 4,
+      "count": 30
+    },
+    "context_grid": {
+      "spacing": "log10",
+      "start": 0.005,
+      "stop": 8,
+      "count": 30
+    },
+    "joint_grid_count": 15,
+    "learning_rate_grid": {
+      "spacing": "log10",
+      "start": 0.0001,
+      "stop": 0.1,
+      "count": 30
+    },
+    "hidden_sizes": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      9,
+      10,
+      12,
+      15,
+      18,
+      21,
+      26,
+      31,
+      37,
+      44,
+      53,
+      64
+    ],
+    "plot_learning_failure_loss_threshold": 1.2,
+    "determinism": "Supplied CPU RNG calls retained. No new deterministic-algorithm settings or thread counts imposed.",
+    "state_space_bootstrap_replicates_in_source": 200,
+    "state_space_bootstrap_seed": 123,
+    "state_space_bootstrap_replicates_reported": 500
+  },
+  "srn_datasets": [
+    {
+      "input": "data/srn/mazeID_clean.csv",
+      "archive": "data/simulations/srn/maze"
+    },
+    {
+      "input": "data/srn/melodyID_clean.csv",
+      "archive": "data/simulations/srn/melody"
+    },
+    {
+      "input": "data/srn/mazeMelodyID_clean_all.csv",
+      "archive": "data/simulations/srn/alternating"
+    },
+    {
+      "input": "data/srn/lettersID_clean.csv",
+      "archive": "data/simulations/srn/no_context"
+    }
+  ],
+  "description": "Configurations used by the reproduction workflow."
+}

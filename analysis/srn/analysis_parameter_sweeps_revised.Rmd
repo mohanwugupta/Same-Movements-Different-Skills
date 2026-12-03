@@ -1,0 +1,556 @@
+---
+title: "SRN Parameter Sweep Analyses"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(ggpubr)
+library(mgcv)
+library(scales)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+
+# -----------------------------------------------------------------------------
+# Paths + constants
+# -----------------------------------------------------------------------------
+data_dir <- "data/simulations/parameter_sweeps"
+fig_dir  <- file.path(data_dir, "figures")
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+
+tc_var   <- "tc_loss_mean_switch"
+tc_label <- "Transition Cost"
+
+# Primary plots exclude runs that failed to learn because transition costs from
+# those runs are not interpretable as context-dependent splitting.
+exclude_learning_failures <- TRUE
+
+weightSweep  <- read_csv(file.path(data_dir, "weight_scale_sweep.csv"), show_col_types = FALSE)
+contextSweep <- read_csv(file.path(data_dir, "context_scale_sweep.csv"), show_col_types = FALSE)
+jointSweep   <- read_csv(file.path(data_dir, "joint_scale_context_sweep.csv"), show_col_types = FALSE)
+```
+
+```{r helpers, include=FALSE}
+# -----------------------------------------------------------------------------
+# Plotting theme: matches the style of the existing sweep figures
+# -----------------------------------------------------------------------------
+theme_srn <- function() {
+  theme_minimal() +
+    theme(
+      legend.title = element_text(size = 24),
+      legend.text = element_text(size = 20),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_blank(),
+      axis.line = element_line(
+        colour = "black",
+        linewidth = 2,
+        linetype = "solid"
+      ),
+      axis.text = element_text(size = 30),
+      axis.title = element_text(size = 34),
+      plot.title = element_text(size = 28, hjust = 0),
+      legend.key.size = grid::unit(1.5, "cm")
+    )
+}
+
+clean_runs <- function(df) {
+  df <- df %>%
+    mutate(learning_failure = as.logical(learning_failure))
+
+  if (exclude_learning_failures) {
+    df <- df %>% filter(!learning_failure)
+  }
+
+  df
+}
+
+summarise_se <- function(df, group_vars, outcome = tc_var) {
+
+  df %>%
+    group_by(across(all_of(group_vars))) %>%
+    summarise(
+      n = sum(!is.na(.data[[outcome]])),
+
+      mean_y = mean(
+        .data[[outcome]],
+        na.rm = TRUE
+      ),
+
+      sd_y = sd(
+        .data[[outcome]],
+        na.rm = TRUE
+      ),
+
+      se_y = sd_y / sqrt(n),
+
+      ymin = mean_y - se_y,
+      ymax = mean_y + se_y,
+
+      .groups = "drop"
+    )
+}
+
+plot_joint_heatmap <- function(df, fill_var, fill_label) {
+  df_sum <- df %>%
+    group_by(weight_scale, context_scale) %>%
+    summarise(
+      value = mean(.data[[fill_var]], na.rm = TRUE),
+      .groups = "drop"
+    )
+
+  ggplot(
+    df_sum,
+    aes(
+      x = weight_scale,
+      y = context_scale,
+      fill = value
+    )
+  ) +
+    geom_tile() +
+    scale_x_log10() +
+    scale_y_log10() +
+  scale_fill_gradientn(
+  colours = c(
+    "#173A8A",  # Dark blue
+    "#2763B4",  # Blue
+    "#6552B2",  # Violet
+    "#963EA5",  # Purple
+    "#BF356E",  # Magenta
+    "#DD3B43",  # Red
+    "#F0252E"   # Bright red
+  ),
+  trans = "log10",
+  name = fill_label,
+  na.value = "grey90"
+) +
+    labs(
+      x = "Weight Scale",
+      y = "Context Scale"
+    ) +
+    theme_srn()
+}
+```
+
+## Data checks
+
+```{r data-checks}
+# Failure counts matter because transition costs are not meaningful if a network
+# did not learn the sequence.
+weightSweep %>%
+  summarise(
+    runs = n(),
+    learning_failures = sum(as.logical(learning_failure), na.rm = TRUE)
+  )
+
+contextSweep %>%
+  summarise(
+    runs = n(),
+    learning_failures = sum(as.logical(learning_failure), na.rm = TRUE)
+  )
+
+jointSweep %>%
+  summarise(
+    runs = n()
+  )
+```
+
+## 1. Weight-scale sweep
+
+```{r weight-sweep, fig.width=9, fig.height=7}
+weight_clean <- clean_runs(weightSweep)
+
+weight_summary <- summarise_se(
+  weight_clean,
+  group_vars = "weight_scale"
+)
+
+p_weight <- ggplot(
+  weight_summary,
+  aes(x = weight_scale, y = mean_y)
+) +
+  geom_ribbon(
+    aes(ymin = ymin, ymax = ymax),
+    fill = "purple",
+    alpha = .30
+  ) +
+  geom_line(
+    color = "purple",
+    linewidth = 6
+  ) +
+  scale_x_log10() +
+  expand_limits(y = 0) +
+  labs(
+    x = "Weight Scale",
+    y = tc_label
+  ) +
+  theme_srn()
+
+p_weight
+
+```
+
+## 2. Context-signal sweep
+
+The uploaded context sweep contains both low-weight (0.02) and high-weight (2.0) networks. Plotting both makes the dependence of context strength on network scale visible without collapsing to the full 2D heatmap.
+
+```{r context-sweep, fig.width=9, fig.height=7}
+context_clean <- clean_runs(contextSweep)
+
+low_weight_value  <- min(context_clean$weight_scale, na.rm = TRUE)
+high_weight_value <- max(context_clean$weight_scale, na.rm = TRUE)
+
+context_clean <- context_clean %>%
+  mutate(
+    weight_condition = case_when(
+      weight_scale == low_weight_value  ~ "Low scale",
+      weight_scale == high_weight_value ~ "High scale",
+      TRUE ~ as.character(weight_scale)
+    ),
+    weight_condition = factor(
+      weight_condition,
+      levels = c("Low scale", "High scale")
+    )
+  )
+
+context_summary <- summarise_se(
+  context_clean,
+  group_vars = c("context_scale", "weight_condition")
+)
+
+p_context <- ggplot(
+  context_summary,
+  aes(
+    x = context_scale,
+    y = mean_y,
+    color = weight_condition,
+    fill = weight_condition
+  )
+) +
+  geom_ribbon(
+    aes(ymin = ymin, ymax = ymax),
+    alpha = .18,
+    color = NA
+  ) +
+  geom_line(linewidth = 6) +
+  scale_x_log10() +
+  scale_color_manual(
+    values = c(
+      "Low scale" = "blue",
+      "High scale" = "red"
+    ),
+    name = "Weight Scale"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Low scale" = "blue",
+      "High scale" = "red"
+    ),
+    name = "Weight Scale"
+  ) +
+  expand_limits(y = 0) +
+  labs(
+    x = "Context Signal Scale",
+    y = tc_label
+  ) +
+  theme_srn()
+
+p_context
+```
+
+## 3. Joint weight-scale × context-scale sweep
+
+```{r joint-summary}
+joint_prepped <- jointSweep 
+
+joint_summary <- joint_prepped %>%
+  group_by(
+    weight_scale,
+    context_scale
+  ) %>%
+  summarise(
+    n_runs = n(),
+
+    transition_cost =
+      mean(tc_loss_mean_switch, na.rm = TRUE),
+
+    centroid_distance =
+      mean(centroid_ctx_distance, na.rm = TRUE),
+
+    context_weight_ratio =
+      mean(weight_ratio_cx_in, na.rm = TRUE),
+
+    final_loss =
+      mean(final_loss, na.rm = TRUE),
+
+    final_accuracy =
+      mean(final_accuracy, na.rm = TRUE),
+
+    .groups = "drop"
+  )
+```
+
+### Transition-cost heatmap
+
+```{r transition-cost-heatmap, fig.width=9, fig.height=7}
+p_joint_tc <- plot_joint_heatmap(
+  joint_summary,
+  fill_var = "transition_cost",
+  fill_label = tc_label
+)
+
+p_joint_tc
+
+```
+
+### Hidden-state separation heatmap
+
+```{r centroid-heatmap, fig.width=9, fig.height=7}
+p_joint_centroid <- plot_joint_heatmap(
+  joint_summary,
+  fill_var = "centroid_distance",
+  fill_label = "Context Separation"
+)
+
+p_joint_centroid
+```
+
+## mark the four 2 × 2 conditions on the heatmap
+
+Fill in the context values from the primary experiment. Do not infer them from the sweep.
+
+```{r overlay-2x2, eval=FALSE}
+low_weight_ref     <- 0.02
+high_weight_ref    <- 2.0
+weak_context_ref   <- 0.02   # replace with primary 2 x 2 value
+strong_context_ref <- 2.0   # replace with primary 2 x 2 value
+
+reference_2x2 <- crossing(
+  weight_scale = c(low_weight_ref, high_weight_ref),
+  context_scale = c(weak_context_ref, strong_context_ref)
+)
+
+p_joint_tc_2x2 <- p_joint_tc +
+  geom_point(
+    data = reference_2x2,
+    aes(x = weight_scale, y = context_scale),
+    inherit.aes = FALSE,
+    shape = 21,
+    size = 12,
+    stroke = 1.5,
+    fill = "white",
+    color = "black"
+  )
+
+p_joint_tc_2x2
+```
+
+
+## Optional figure layout
+
+```{r combined-main-sweeps, fig.width=18, fig.height=6}
+ggarrange(
+  p_weight,
+  p_context,
+  p_joint_tc,
+  ncol = 3,
+  nrow = 1,
+  common.legend = FALSE
+)
+```
+
+```{r, echo=FALSE}
+library(lme4)
+library(lmerTest)
+library(emmeans)
+library(broom.mixed)
+
+# =========================================================
+# Weight-scale sweep: LME
+# =========================================================
+
+weight_lme <- weightSweep %>%
+  mutate(
+    learning_failure = as.logical(learning_failure),
+    seed = factor(seed)
+  ) %>%
+  filter(
+    !learning_failure,
+    is.finite(tc_loss_mean_switch),
+    weight_scale > 0
+  ) %>%
+  mutate(
+    log_weight = log10(weight_scale),
+    log_weight_c = log_weight - mean(log_weight)
+  )
+
+# Linear model on log10 weight scale
+m_weight_linear <- lmer(
+  tc_loss_mean_switch ~
+    log_weight_c +
+    (1 | seed),
+  data = weight_lme,
+  REML = FALSE
+)
+
+# Allow curvature
+m_weight_quad <- lmer(
+  tc_loss_mean_switch ~
+    log_weight_c +
+    I(log_weight_c^2) +
+    (1 | seed),
+  data = weight_lme,
+  REML = FALSE
+)
+
+# Does the quadratic term improve fit?
+anova(
+  m_weight_linear,
+  m_weight_quad
+)
+
+summary(m_weight_quad)
+
+broom.mixed::tidy(
+  m_weight_quad,
+  effects = "fixed",
+  conf.int = TRUE
+)
+
+# =========================================================
+# Context-scale sweep: LME
+# =========================================================
+
+context_lme <- contextSweep %>%
+  mutate(
+    learning_failure = as.logical(learning_failure),
+    seed = factor(seed),
+
+    weight_condition = case_when(
+      weight_scale == min(weight_scale, na.rm = TRUE) ~ "Low Scale",
+      weight_scale == max(weight_scale, na.rm = TRUE) ~ "High Scale",
+      TRUE ~ NA_character_
+    ),
+
+    weight_condition = factor(
+      weight_condition,
+      levels = c(
+        "Low Scale",
+        "High Scale"
+      )
+    )
+  ) %>%
+  filter(
+    !learning_failure,
+    !is.na(weight_condition),
+    is.finite(tc_loss_mean_switch),
+    context_scale > 0
+  ) %>%
+  mutate(
+    log_context = log10(context_scale),
+    log_context_c = log_context - mean(log_context)
+  )
+
+m_context_linear <- lmer(
+  tc_loss_mean_switch ~
+    weight_condition *
+    log_context_c +
+    (1 | seed),
+  data = context_lme,
+  REML = FALSE
+)
+
+summary(m_context_linear)
+
+m_context_quad <- lmer(
+  tc_loss_mean_switch ~
+    weight_condition *
+    (
+      log_context_c +
+      I(log_context_c^2)
+    ) +
+    (1 | seed),
+  data = context_lme,
+  REML = FALSE
+)
+
+anova(
+  m_context_linear,
+  m_context_quad
+)
+
+summary(m_context_quad)
+
+broom.mixed::tidy(
+  m_context_quad,
+  effects = "fixed",
+  conf.int = TRUE
+)
+
+emmeans::emtrends(
+  m_context_linear,
+  specs = ~ weight_condition,
+  var = "log_context_c"
+)
+
+pairs(
+  emmeans::emtrends(
+    m_context_linear,
+    specs = ~ weight_condition,
+    var = "log_context_c"
+  )
+)
+
+context_points <- quantile(
+  context_lme$log_context_c,
+  probs = c(.1, .5, .9)
+)
+
+context_trends <- emtrends(
+  m_context_quad,
+  specs = ~ weight_condition | log_context_c,
+  var = "log_context_c",
+  at = list(
+    log_context_c = context_points
+  )
+)
+
+context_trends
+
+# =========================================================
+# Joint sweep
+# =========================================================
+
+joint_lme <- jointSweep %>%
+  mutate(
+    learning_failure = as.logical(learning_failure),
+    seed = factor(seed)
+  ) %>%
+  filter(
+    !learning_failure,
+    is.finite(tc_loss_mean_switch),
+    weight_scale > 0,
+    context_scale > 0
+  ) %>%
+  mutate(
+    log_weight = log10(weight_scale),
+    log_context = log10(context_scale),
+
+    log_weight_c =
+      log_weight - mean(log_weight),
+
+    log_context_c =
+      log_context - mean(log_context)
+  )
+
+m_joint_current <- lm(
+  tc_loss_mean_switch ~
+    seed +
+    log_weight_c +
+    I(log_weight_c^2) +
+    log_context_c +
+    I(log_context_c^2) +
+    log_weight_c:log_context_c,
+  data = joint_lme
+)
+
+summary(m_joint_current)
+```

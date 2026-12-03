@@ -1,0 +1,153 @@
+---
+title: "maze SEQ Learn Rate Pre Proc"
+author: "Mohan Gupta"
+date: "08/13/2022"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(lubridate)
+library(papaja)
+library(ggpubr)
+require(RCurl)
+library(parallel)
+library(readr)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+
+# Read in data
+# Define folder path
+numbers <- "data/human/controls/prolific/numbers/"
+letters <- "data/human/controls/prolific/letters/"
+
+# Get each file pathway
+files1 = list.files(path=numbers, pattern = "*.csv",full.names=T)
+files2 = list.files(path=letters, pattern = "*.csv",full.names=T)
+
+# Create function to read in csv files with fromJSON
+f1 <- function(file) {
+  read_csv(file, show_col_types = FALSE)
+}
+
+numCores <- detectCores() - 1
+cl <- makeCluster(numCores)
+
+clusterEvalQ(cl, library(readr))
+#clusterExport(cl1, c("fromJSON", "NBoth", "files1"))
+clusterExport(cl, varlist = c("f1"))
+
+# Unpack files
+S1 <- parLapply(cl, files1, f1)
+S2 <- parLapply(cl, files2, f1)
+
+stopCluster(cl)
+
+# NEED TO ADD IN IDS FOR EACH MELODY FILE
+# DOUBLE CHECK FOR MAZE FILES
+
+
+
+# Make into dataframe
+seqNumbers <- do.call("rbind", S1)
+seqNumbers <- as.data.frame(seqNumbers)
+seqLetters <- do.call("rbind", S2)
+seqLetters <- as.data.frame(seqLetters)
+```
+
+```{r include=F}
+# # Session Space
+# # Demographics
+# ageBoth <- mean(as.numeric(seqBoth$age), na.rm = T)
+# 
+# sexBoth <- mean(as.numeric(as.factor(unlist(seqBoth$sex))), na.rm = T) 
+# # % of females
+# sexBoth <- 2-sexBoth
+# 
+# demographicsBoth <- t(c(ageBoth, sexBoth))
+# colnames(demographicsBoth) <- c("Age", "Sex (F)")
+# 
+# # Session maze
+# # Demographics
+# agemaze <- mean(as.numeric(seqmaze$age), na.rm = T)
+# 
+# sexmaze <- mean(as.numeric(as.factor(unlist(seqmaze$sex))), na.rm = T) 
+# # % of females
+# sexmaze <- 2-sexmaze
+# 
+# demographicsmelody <- t(c(agemaze, sexmaze))
+# colnames(demographicsmelody) <- c("Age", "Sex (F)")
+# 
+# # Session melody
+# agemelody <- mean(as.numeric(seqmelody$age), na.rm = T)
+# 
+# sexmelody <- mean(as.numeric(as.factor(unlist(seqmelody$sex))), na.rm = T) 
+# # % of females
+# sexmelody <- 2-sexmelody
+# 
+# demographicsmelody <- t(c(agemelody, sexmelody))
+# colnames(demographicsmelody) <- c("Age", "Sex (F)")
+```
+
+```{r Numbers, echo=F}
+# maze maze same hand
+
+numbersRT <- seqNumbers %>% 
+   select(-c("trial_index", "plugin_version", 
+            "view_history", "stimulus_image", "stimulus_index",
+            "stimulus", "response", "key_mapping", 
+            "time_elapsed", "add1", "add2", "correctAnswer"))
+
+seqNumbers <- seqNumbers %>% 
+filter(str_detect(trialType, "(?i)warmup|training|test")) %>% 
+  filter(!is.na(sequenceNumber))
+
+# fix trial numbers
+seqNumbers <- seqNumbers %>%
+      group_by(ID) %>%
+  mutate(new_trialNumber = 1 + cumsum((lag(sequenceNumber, default = -1) == 9) & (sequenceNumber == 0))) %>%
+  ungroup()
+
+# add in switches from incorrect keys presses
+seqNumbers <- seqNumbers %>% 
+  mutate(prevIncorrect = ifelse(correct > lag(correct), "switch correct", ifelse(correct == lag(correct) & lag(correct) == 0, "no switch incorrect", ifelse(correct < lag(correct), "switch incorrect", "no switch correct"))))
+
+# write.csv(seqNumbers, "C:/Users/sheik/Box/ResearchProjects/RI-EVC/data/allExperiments/FTTEXP4-maze-maze/seqNumbers.csv", row.names = FALSE)
+# write.csv(numbersLRT, "C:/Users/sheik/Box/ResearchProjects/RI-EVC/data/allExperiments/FTTEXP4-maze-maze/numbersLRT.csv", row.names = FALSE)
+# add in survey responses
+
+#MAC
+write.csv(seqNumbers, "data/human/controls/prolific/preprocessed/numbersRT.csv", row.names = FALSE)
+```
+
+
+```{r Letters, echo=F}
+# maze maze same hand
+
+lettersRT <- seqLetters %>% 
+   select(-c("trial_index", "plugin_version", 
+            "view_history", "stimulus_image", "stimulus_index",
+            "stimulus", "response", "key_mapping", 
+            "time_elapsed", "add1", "add2", "correctAnswer"))
+
+lettersRT <- lettersRT %>% 
+filter(str_detect(trialType, "(?i)warmup|training|test")) %>% 
+  filter(!is.na(sequenceNumber))
+
+# fix trial Letters
+lettersRT <- lettersRT %>%
+      group_by(ID) %>%
+  mutate(new_trialNumber = 1 + cumsum((lag(sequenceNumber, default = -1) == 9) & (sequenceNumber == 0))) %>%
+  ungroup()
+
+# add in switches from incorrect keys presses
+lettersRT <- lettersRT %>% 
+  mutate(prevIncorrect = ifelse(correct > lag(correct), "switch correct", ifelse(correct == lag(correct) & lag(correct) == 0, "no switch incorrect", ifelse(correct < lag(correct), "switch incorrect", "no switch correct"))))
+
+# write.csv(seqLetters, "C:/Users/sheik/Box/ResearchProjects/RI-EVC/data/allExperiments/FTTEXP4-maze-maze/seqLetters.csv", row.names = FALSE)
+# write.csv(LettersLRT, "C:/Users/sheik/Box/ResearchProjects/RI-EVC/data/allExperiments/FTTEXP4-maze-maze/LettersLRT.csv", row.names = FALSE)
+# add in survey responses
+
+#MAC
+write.csv(lettersRT, "data/human/controls/prolific/preprocessed/lettersRT.csv", row.names = FALSE)
+```
+
