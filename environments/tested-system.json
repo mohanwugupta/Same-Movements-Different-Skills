@@ -1,0 +1,48 @@
+{
+  "operating_system": {
+    "name": "macOS",
+    "version": "27.2.1",
+    "architecture": "arm64"
+  },
+  "hardware": {
+    "cpu": "Apple M3 Pro",
+    "cpu_cores": 12,
+    "ram_gb": 36,
+    "gpu_required": false
+  },
+  "python": "3.11.8",
+  "pip": "26.1",
+  "git": "git version 2.50.1 (Apple Git-155)",
+  "make": "GNU Make 3.81",
+  "R_runtime": {
+    "R": "4.4.1",
+    "external": {
+      "zlib": "1.2.12",
+      "bzlib": "1.0.8, 13-Jul-2019",
+      "xz": "5.4.4",
+      "libdeflate": "",
+      "PCRE": "10.42 2022-12-11",
+      "ICU": "78.1",
+      "TRE": "TRE 0.8.0 R_fixes (BSD)",
+      "iconv": "Apple or GNU libiconv 1.11",
+      "readline": "5.2",
+      "BLAS": "/Library/Frameworks/R.framework/Versions/4.4-arm64/Resources/lib/libRblas.0.dylib"
+    },
+    "LAPACK": "3.12.0"
+  },
+  "demo": {
+    "command": "make figure-2 BUILD=build/demo",
+    "seconds": 58.04,
+    "data_already_installed": true,
+    "reference_table_checks_passed": 32,
+    "reference_table_checks_total": 32
+  },
+  "installation_time": {
+    "measured": false,
+    "planning_estimate_minutes": [
+      20,
+      60
+    ]
+  },
+  "other_operating_systems_tested": []
+}
